@@ -85,10 +85,11 @@ fun AppShell(
                 modifier = Modifier.weight(1f),
                 label = "tab",
             ) { t ->
+                // Presets scrolls itself (a lazy list); every other tab is one scrolling column.
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .then(if (t == Tab.Presets) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .windowInsetsPadding(WindowInsets.statusBars),
                 ) { content(t) }
             }

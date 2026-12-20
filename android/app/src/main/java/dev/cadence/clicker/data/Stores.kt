@@ -117,6 +117,7 @@ class SequenceLibrary private constructor(private val prefs: SharedPreferences) 
     val hasBeenInitialised: Boolean get() = prefs.contains(KEY)
 
     fun upsert(item: SavedSequence) = write(listOf(item) + _items.value.filterNot { it.id == item.id })
+    fun addAll(list: List<SavedSequence>) = write(list + _items.value)
     fun remove(id: String) = write(_items.value.filterNot { it.id == id })
     fun restore(item: SavedSequence, index: Int) =
         write(_items.value.toMutableList().also { it.add(index.coerceIn(0, it.size), item) }, sort = false)

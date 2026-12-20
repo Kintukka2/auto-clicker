@@ -45,6 +45,11 @@ import dev.cadence.clicker.data.PresetMigration
 import dev.cadence.clicker.model.Mode
 import dev.cadence.clicker.ui.screens.PresetActions
 import dev.cadence.clicker.ui.screens.PresetEntry
+import dev.cadence.clicker.data.PresetTransfer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.cadence.clicker.ui.screens.clickerDetail
 import dev.cadence.clicker.ui.screens.sequenceDetail
 import dev.cadence.clicker.model.RunStatus
@@ -88,6 +93,13 @@ class MainActivity : ComponentActivity() {
             val glowOn by appSettings.screenGlow.collectAsStateWithLifecycle()
             val snackbar = remember { SnackbarHostState() }
             val scope = rememberCoroutineScope()
+            // Built once per library/open-item change, not on every recomposition (stats tick often).
+            val openClicker = config.clickerSavedId
+            val openSequence = config.savedId
+            val presetEntries = remember(savedClickers, saved, openClicker, openSequence) {
+                savedClickers.map { PresetEntry(Mode.Single, it.id, it.name, clickerDetail(it), it.updatedAt, it.id == openClicker) } +
+                    saved.map { PresetEntry(Mode.Sequence, it.id, it.name, sequenceDetail(it), it.updatedAt, it.id == openSequence) }
+            }
             /** Which kind the Save as dialog is for, or null when closed. */
             var saveAsFor by remember { mutableStateOf<Mode?>(null) }
 
@@ -97,6 +109,39 @@ class MainActivity : ComponentActivity() {
                     snackbar.currentSnackbarData?.dismiss()
                     val r = snackbar.showSnackbar(message, actionLabel = if (onUndo != null) "Undo" else null, duration = SnackbarDuration.Short)
                     if (r == SnackbarResult.ActionPerformed) onUndo?.invoke()
+                }
+            }
+
+            val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                val clickersNow = clickerLibrary.items.value
+                val sequencesNow = library.items.value
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(PresetTransfer.export(clickersNow, sequencesNow).toByteArray()) }
+                        }.isSuccess
+                    }
+                    val n = clickersNow.size + sequencesNow.size
+                    notify(if (ok) "Exported $n preset${if (n == 1) "" else "s"}." else "Couldn't write that file.")
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                            PresetTransfer.import(text, clickerLibrary.items.value.map { it.name }, library.items.value.map { it.name })
+                        }
+                    }
+                    result.onSuccess { r ->
+                        if (r.clickers.isNotEmpty()) clickerLibrary.addAll(r.clickers)
+                        if (r.sequences.isNotEmpty()) library.addAll(r.sequences)
+                        notify(r.message())
+                    }.onFailure { e ->
+                        notify(if (e is IllegalArgumentException) e.message ?: "Couldn't read that file." else "Couldn't read that file.")
+                    }
                 }
             }
 
@@ -208,11 +253,7 @@ class MainActivity : ComponentActivity() {
                             clickerActions = clickerActions,
                         )
                         Tab.Presets -> PresetsContent(
-                            entries = savedClickers.map {
-                                PresetEntry(Mode.Single, it.id, it.name, clickerDetail(it), it.updatedAt, it.id == config.clickerSavedId)
-                            } + saved.map {
-                                PresetEntry(Mode.Sequence, it.id, it.name, sequenceDetail(it), it.updatedAt, it.id == config.savedId)
-                            },
+                            entries = presetEntries,
                             actions = PresetActions(
                                 onLoad = { e ->
                                     if (e.open) {
@@ -228,6 +269,11 @@ class MainActivity : ComponentActivity() {
                                 onRename = { e, name -> if (e.kind == Mode.Single) clickers.rename(e.id, name) else sequences.rename(e.id, name) },
                                 onDuplicate = { e -> if (e.kind == Mode.Single) clickerActions.onDuplicate(e.id) else seqActions.onDuplicate(e.id) },
                                 onDelete = { e -> if (e.kind == Mode.Single) clickerActions.onDelete(e.id) else seqActions.onDelete(e.id) },
+                                onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                onExport = {
+                                    if (savedClickers.isEmpty() && saved.isEmpty()) notify("Nothing to export yet.")
+                                    else exportLauncher.launch("cadence-presets.json")
+                                },
                             ),
                         )
                         Tab.Setup -> SetupContent(

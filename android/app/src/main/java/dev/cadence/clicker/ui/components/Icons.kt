@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Minimal line icons drawn on a 24-unit grid, 1.75 stroke. No icon font needed. */
-enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume, Copy, Save, Library, FilePlus, Sparkle, Crosshair, ListNumbered, Search }
+enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume, Copy, Save, Library, FilePlus, Sparkle, Crosshair, ListNumbered, Search, Upload, Download }
 
 @Composable
 fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
@@ -82,6 +82,14 @@ fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20
             Glyph.ListNumbered -> {
                 line(10f, 6f, 20f, 6f); line(10f, 12f, 20f, 12f); line(10f, 18f, 20f, 18f)
                 listOf(6f, 12f, 18f).forEach { y -> drawCircle(tint, 1.5f * u, Offset(5f * u, y * u)) }
+            }
+            Glyph.Upload -> {
+                drawPath(p(4.5f, 14.5f, 4.5f, 19.5f, 19.5f, 19.5f, 19.5f, 14.5f), tint, style = s)
+                line(12f, 15f, 12f, 4.5f); line(7.5f, 9f, 12f, 4.5f); line(16.5f, 9f, 12f, 4.5f)
+            }
+            Glyph.Download -> {
+                drawPath(p(4.5f, 14.5f, 4.5f, 19.5f, 19.5f, 19.5f, 19.5f, 14.5f), tint, style = s)
+                line(12f, 4.5f, 12f, 15f); line(7.5f, 10.5f, 12f, 15f); line(16.5f, 10.5f, 12f, 15f)
             }
             Glyph.Search -> {
                 drawCircle(tint, 6f * u, Offset(10.5f * u, 10.5f * u), style = s)
