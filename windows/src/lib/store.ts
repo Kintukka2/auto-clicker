@@ -5,9 +5,11 @@ import type {
   EditorStep,
   EngineState,
   Hotkeys,
+  ClickerDoc,
+  LegacyPreset,
   Mode,
-  Preset,
   RunConfig,
+  SavedClicker,
   SavedSequence,
   SequenceSettings,
   Step,
@@ -43,9 +45,11 @@ type Store = {
   /** Position drift in px, 0 – 20. */
   drift: number;
   countdownMs: number;
-  presets: Preset[];
+  /** Name/save state of the open clicker. */
+  clickerDoc: ClickerDoc;
+  /** Saved clickers, newest first. */
+  clickerLibrary: SavedClicker[];
   settings: Settings;
-  activePresetId: string | null;
 
   // runtime
   engine: EngineState;
@@ -74,11 +78,13 @@ type Store = {
   duplicateSequence: (id: string) => SavedSequence | null;
   deleteSequence: (id: string) => void;
 
-  savePreset: (name: string) => Preset;
-  loadPreset: (id: string) => void;
-  deletePreset: (id: string) => void;
-  renamePreset: (id: string, name: string) => void;
-  duplicatePreset: (id: string) => void;
+  saveClicker: () => SavedClicker;
+  saveClickerAs: (name: string) => SavedClicker;
+  loadClicker: (id: string) => void;
+  newClicker: () => void;
+  duplicateClicker: (id: string) => SavedClicker | null;
+  deleteClicker: (id: string) => void;
+  renameSaved: (kind: Mode, id: string, name: string) => void;
 };
 
 const zeroTick: TickPayload = { clicks: 0, cycles: 0, elapsedMs: 0, cps: 0, step: null };
@@ -91,6 +97,16 @@ export function nextAutoName(library: { name: string }[], current?: string) {
     if (m) max = Math.max(max, +m[1]);
   }
   return `New-Sequence${max + 1}`;
+}
+
+/** Next free "New-ClickerN". */
+export function nextClickerName(library: { name: string }[], current?: string) {
+  let max = 0;
+  for (const n of [...library.map((s) => s.name), current ?? ""]) {
+    const m = /^New-Clicker(\d+)$/.exec(n.trim());
+    if (m) max = Math.max(max, +m[1]);
+  }
+  return `New-Clicker${max + 1}`;
 }
 
 /** "Name", "Name (2)", "Name (3)"… whichever is free. */
@@ -143,7 +159,8 @@ export const useStore = create<Store>()(
       timing: 0.1,
       drift: 0,
       countdownMs: 0,
-      presets: [],
+      clickerDoc: { name: "New-Clicker1", savedId: null, dirty: false },
+      clickerLibrary: [],
       settings: {
         sound: true,
         volume: 0.5,
@@ -153,7 +170,6 @@ export const useStore = create<Store>()(
         failsafe: true,
         overlay: true,
       },
-      activePresetId: null,
 
       engine: "idle",
       remainingMs: 0,
@@ -172,11 +188,11 @@ export const useStore = create<Store>()(
           // NEW marks last until you leave the sequence screen.
           newStepIds: page === "sequence" ? s.newStepIds : [],
         })),
-      setClicker: (patch) => set((s) => ({ clicker: { ...s.clicker, ...patch }, activePresetId: null })),
+      setClicker: (patch) => set((s) => ({ clicker: { ...s.clicker, ...patch }, clickerDoc: { ...s.clickerDoc, dirty: true } })),
       setSequence: (patch) =>
-        set((s) => ({ sequence: { ...s.sequence, dirty: true, ...patch }, activePresetId: null })),
+        set((s) => ({ sequence: { ...s.sequence, dirty: true, ...patch } })),
       setSteps: (fn) =>
-        set((s) => ({ sequence: { ...s.sequence, steps: fn(s.sequence.steps), dirty: true }, activePresetId: null })),
+        set((s) => ({ sequence: { ...s.sequence, steps: fn(s.sequence.steps), dirty: true } })),
       set: (patch) => set(patch),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
@@ -242,48 +258,71 @@ export const useStore = create<Store>()(
           sequence: s.sequence.savedId === id ? { ...s.sequence, savedId: null, dirty: true } : s.sequence,
         })),
 
-      savePreset: (name) => {
+      saveClicker: () => {
         const s = get();
-        const p: Preset = {
+        const doc = s.clickerDoc;
+        const exists = doc.savedId && s.clickerLibrary.some((x) => x.id === doc.savedId);
+        const name = doc.name.trim() || nextClickerName(s.clickerLibrary);
+        if (exists) {
+          const saved: SavedClicker = { id: doc.savedId!, name, clicker: structuredClone(s.clicker), updatedAt: Date.now() };
+          set({ clickerLibrary: s.clickerLibrary.map((x) => (x.id === saved.id ? saved : x)), clickerDoc: { name, savedId: saved.id, dirty: false } });
+          return saved;
+        }
+        const saved: SavedClicker = { id: uid(), name: uniqueName(s.clickerLibrary, name), clicker: structuredClone(s.clicker), updatedAt: Date.now() };
+        set({ clickerLibrary: [saved, ...s.clickerLibrary], clickerDoc: { name: saved.name, savedId: saved.id, dirty: false } });
+        return saved;
+      },
+      saveClickerAs: (name) => {
+        const s = get();
+        const saved: SavedClicker = {
           id: uid(),
-          name: name.trim() || "Untitled",
-          createdAt: Date.now(),
-          mode: s.mode,
+          name: uniqueName(s.clickerLibrary, name.trim() || nextClickerName(s.clickerLibrary)),
           clicker: structuredClone(s.clicker),
-          sequence: structuredClone(s.sequence),
+          updatedAt: Date.now(),
         };
-        set({ presets: [p, ...s.presets], activePresetId: p.id });
-        return p;
+        set({ clickerLibrary: [saved, ...s.clickerLibrary], clickerDoc: { name: saved.name, savedId: saved.id, dirty: false } });
+        return saved;
       },
-      loadPreset: (id) => {
-        const p = get().presets.find((x) => x.id === id);
-        if (!p) return;
-        set({
-          clicker: structuredClone(p.clicker),
-          sequence: { ...emptySequence(p.name), ...structuredClone(p.sequence), savedId: null, dirty: true },
-          mode: p.mode,
-          page: p.mode,
-          activePresetId: p.id,
-        });
+      loadClicker: (id) => {
+        const x = get().clickerLibrary.find((l) => l.id === id);
+        if (!x) return;
+        set({ clicker: structuredClone(x.clicker), clickerDoc: { name: x.name, savedId: x.id, dirty: false }, mode: "clicker" });
       },
-      deletePreset: (id) =>
+      newClicker: () =>
+        set((s) => ({ clickerDoc: { name: nextClickerName(s.clickerLibrary, s.clickerDoc.name), savedId: null, dirty: false }, mode: "clicker" })),
+      duplicateClicker: (id) => {
+        const s = get();
+        const x = s.clickerLibrary.find((l) => l.id === id);
+        if (!x) return null;
+        const copy: SavedClicker = { ...structuredClone(x), id: uid(), name: uniqueName(s.clickerLibrary, `${x.name} copy`), updatedAt: Date.now() };
+        set({ clickerLibrary: [copy, ...s.clickerLibrary] });
+        return copy;
+      },
+      deleteClicker: (id) =>
         set((s) => ({
-          presets: s.presets.filter((p) => p.id !== id),
-          activePresetId: s.activePresetId === id ? null : s.activePresetId,
+          clickerLibrary: s.clickerLibrary.filter((l) => l.id !== id),
+          clickerDoc: s.clickerDoc.savedId === id ? { ...s.clickerDoc, savedId: null, dirty: true } : s.clickerDoc,
         })),
-      renamePreset: (id, name) => set((s) => ({ presets: s.presets.map((p) => (p.id === id ? { ...p, name } : p)) })),
-      duplicatePreset: (id) =>
+      renameSaved: (kind, id, name) =>
         set((s) => {
-          const p = s.presets.find((x) => x.id === id);
-          if (!p) return {};
-          const copy = { ...structuredClone(p), id: uid(), name: `${p.name} copy`, createdAt: Date.now() };
-          return { presets: [copy, ...s.presets] };
+          const n = name.trim();
+          if (!n) return {};
+          if (kind === "clicker")
+            return {
+              clickerLibrary: s.clickerLibrary.map((x) => (x.id === id ? { ...x, name: n } : x)),
+              clickerDoc: s.clickerDoc.savedId === id ? { ...s.clickerDoc, name: n } : s.clickerDoc,
+            };
+          return {
+            library: s.library.map((x) => (x.id === id ? { ...x, name: n } : x)),
+            sequence: s.sequence.savedId === id ? { ...s.sequence, name: n } : s.sequence,
+          };
         }),
     }),
     {
       name: "cadence",
-      version: 2,
+      version: 3,
       // v1 had one "humanize" slider and no sequence library.
+      // v2 kept a separate preset list; v3 folds it into the clicker/sequence libraries.
       migrate: (old, version) => {
         const s = (old ?? {}) as Record<string, unknown>;
         if (version < 2) {
@@ -304,6 +343,31 @@ export const useStore = create<Store>()(
           }
           s.sequence = current;
         }
+        if (version < 3) {
+          const presets = (s.presets ?? []) as LegacyPreset[];
+          const lib = (s.library ?? []) as SavedSequence[];
+          const clib: SavedClicker[] = [];
+          for (const p of presets) {
+            if (p.mode === "sequence" && p.sequence?.steps?.length) {
+              lib.push({
+                id: uid(),
+                name: uniqueName(lib, p.name),
+                steps: withIds(p.sequence.steps),
+                anchor: p.sequence.anchor ?? null,
+                useAnchor: !!p.sequence.useAnchor,
+                stop: p.sequence.stop ?? { kind: "never" },
+                updatedAt: p.createdAt || Date.now(),
+              });
+            } else if (p.clicker) {
+              clib.push({ id: uid(), name: uniqueName(clib, p.name), clicker: p.clicker, updatedAt: p.createdAt || Date.now() });
+            }
+          }
+          s.library = lib;
+          s.clickerLibrary = clib;
+          s.clickerDoc = { name: nextClickerName(clib), savedId: null, dirty: false };
+          delete s.presets;
+          delete s.activePresetId;
+        }
         return s as unknown as Store;
       },
       partialize: (s) => ({
@@ -315,9 +379,9 @@ export const useStore = create<Store>()(
         timing: s.timing,
         drift: s.drift,
         countdownMs: s.countdownMs,
-        presets: s.presets,
+        clickerDoc: s.clickerDoc,
+        clickerLibrary: s.clickerLibrary,
         settings: s.settings,
-        activePresetId: s.activePresetId,
       }),
     },
   ),

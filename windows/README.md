@@ -36,8 +36,10 @@ You can change both hotkeys in Settings.
 - **Follow a window:** points are saved relative to a window. If the window moves, the sequence still clicks in the right place. Browser tab titles change, so if the exact title is gone Cadence falls back to a partial title match, then to the same program (e.g. `chrome.exe`).
 - While a sequence runs, the current step is highlighted.
 
+### Presets
+Everything you save from the Clicker or Sequence screen goes into **Presets**, and recordings are saved there automatically. Both screens have the same header: a name, a menu of saved items (load, new, duplicate, delete), **Save** (`Ctrl S`) and **Save as**. The Presets screen lists everything together. You can filter by clickers or sequences, search, rename inline, load, duplicate, delete with Undo, and import or export as JSON. Presets from 1.0/1.1, and their export files, are converted automatically.
+
 ### Everything else
-- **Presets:** save, rename, duplicate, delete, and import or export them as JSON.
 - **Screen glow:** while recording (red) or running (orange), every monitor gets a soft glow around its edges and a small status pill. Clicks pass straight through it, and it never takes focus. You can turn it off in Settings.
 - **Mini mode:** shrinks Cadence to a small always-on-top HUD with a start button and live numbers.
 - **Readout:** clicks, live clicks per second, elapsed time and a CPS sparkline.

@@ -139,6 +139,14 @@ function useKeys() {
         e.preventDefault();
         s.set({ paletteOpen: !s.paletteOpen });
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (s.page === "clicker" || s.page === "sequence") {
+          const p = s.page === "sequence" ? s.saveSequence() : s.saveClicker();
+          play("save");
+          toast.success(`Saved “${p.name}” to Presets.`);
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && ["1", "2", "3", "4"].includes(e.key)) {
         e.preventDefault();
         s.setPage((["clicker", "sequence", "presets", "settings"] as const)[+e.key - 1]);
@@ -190,7 +198,7 @@ export default function App() {
                   </motion.div>
                 </AnimatePresence>
               </main>
-              <RunColumn />
+              {page !== "presets" && <RunColumn />}
             </div>
           </>
         )}

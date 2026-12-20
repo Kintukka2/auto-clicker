@@ -101,7 +101,7 @@ export function SettingsPage() {
 
       <Panel title="About">
         <p className="text-[12px] text-muted">
-          Cadence 1.2 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
+          Cadence 1.3 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
           Some games and anti-cheat systems block simulated input; use it where automation is allowed.
         </p>
       </Panel>

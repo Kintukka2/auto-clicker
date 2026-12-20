@@ -6,13 +6,14 @@ import { toast } from "sonner";
 import { beginRecord, pick, toggle } from "../lib/actions";
 import { play } from "../lib/sound";
 import { isLive, useStore } from "../lib/store";
-import { summary } from "../pages/PresetsPage";
+import { clickerSummary, sequenceSummary } from "./SequenceHeader";
 import { Kbd } from "./ui";
 
 export function Palette({ onMini }: { onMini: () => void }) {
   const open = useStore((s) => s.paletteOpen);
   const set = useStore((s) => s.set);
-  const presets = useStore((s) => s.presets);
+  const clickers = useStore((s) => s.clickerLibrary);
+  const sequences = useStore((s) => s.library);
   const engine = useStore((s) => s.engine);
   const hk = useStore((s) => s.settings.hotkeys);
   const close = () => set({ paletteOpen: false });
@@ -54,7 +55,7 @@ export function Palette({ onMini }: { onMini: () => void }) {
                   </Item>
                   <Item icon={<Circle className="size-4" />} onSelect={run(beginRecord)} kbd={hk.record}>Record a sequence</Item>
                   <Item icon={<Crosshair className="size-4" />} onSelect={run(() => { useStore.getState().setPage("clicker"); pick({ kind: "clicker" }); })}>Pick a click point</Item>
-                  <Item icon={<Save className="size-4" />} onSelect={run(() => { const p = useStore.getState().savePreset(useStore.getState().mode === "sequence" ? "Sequence" : "Clicker"); play("save"); toast.success(`Saved “${p.name}”.`); })}>Save as preset</Item>
+                  <Item icon={<Save className="size-4" />} onSelect={run(() => { const st = useStore.getState(); const p = st.mode === "sequence" ? st.saveSequence() : st.saveClicker(); play("save"); toast.success(`Saved “${p.name}” to Presets.`); })} kbd="Ctrl S">Save</Item>
                   <Item icon={<Maximize2 className="size-4" />} onSelect={run(onMini)}>Mini mode</Item>
                 </Command.Group>
                 <Command.Group heading="Go to">
@@ -63,10 +64,15 @@ export function Palette({ onMini }: { onMini: () => void }) {
                   <Item icon={<Bookmark className="size-4" />} onSelect={run(() => useStore.getState().setPage("presets"))} kbd="Ctrl 3">Presets</Item>
                   <Item icon={<Settings2 className="size-4" />} onSelect={run(() => useStore.getState().setPage("settings"))} kbd="Ctrl 4">Settings</Item>
                 </Command.Group>
-                {presets.length > 0 && (
+                {clickers.length + sequences.length > 0 && (
                   <Command.Group heading="Load preset">
-                    {presets.map((p) => (
-                      <Item key={p.id} value={`preset ${p.name}`} icon={<Bookmark className="size-4" />} onSelect={run(() => { useStore.getState().loadPreset(p.id); toast(`Loaded “${p.name}”.`); })} hint={summary(p)}>
+                    {clickers.map((p) => (
+                      <Item key={p.id} value={`clicker ${p.name}`} icon={<MousePointerClick className="size-4" />} onSelect={run(() => { const st = useStore.getState(); st.loadClicker(p.id); st.setPage("clicker"); toast(`Loaded “${p.name}”.`); })} hint={clickerSummary(p.clicker)}>
+                        {p.name}
+                      </Item>
+                    ))}
+                    {sequences.map((p) => (
+                      <Item key={p.id} value={`sequence ${p.name}`} icon={<ListOrdered className="size-4" />} onSelect={run(() => { const st = useStore.getState(); st.loadSequence(p.id); st.setPage("sequence"); toast(`Loaded “${p.name}”.`); })} hint={sequenceSummary(p)}>
                         {p.name}
                       </Item>
                     ))}

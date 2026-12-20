@@ -1,40 +1,60 @@
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { Bookmark, Copy, Download, ListOrdered, MousePointerClick, Plus, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Bookmark, Copy, Download, ListOrdered, MousePointerClick, Search, Trash2, Upload } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { play } from "../lib/sound";
-import { uid, useStore } from "../lib/store";
-import type { Preset } from "../lib/types";
-import { IconButton, Panel } from "../components/ui";
+import { ago, clickerSummary, deleteWithUndo, sequenceSummary } from "../components/SequenceHeader";
+import { IconButton, Panel, Segmented } from "../components/ui";
+import { uid, uniqueName, useStore, withIds } from "../lib/store";
+import type { LegacyPreset, SavedClicker, SavedSequence } from "../lib/types";
 
-export function summary(p: Pick<Preset, "mode" | "clicker" | "sequence">) {
-  if (p.mode === "sequence") {
-    const n = p.sequence.steps.length;
-    return `${n} step${n === 1 ? "" : "s"}${p.sequence.useAnchor && p.sequence.anchor ? ` · follows ${p.sequence.anchor.title}` : ""}`;
-  }
-  const c = p.clicker;
-  const where = c.target.kind === "cursor" ? "at cursor" : `at ${c.target.x}, ${c.target.y}`;
-  return `${c.intervalMs} ms · ${c.button} ${c.clickType} · ${where}`;
-}
+type Row = { kind: "clicker" | "sequence"; id: string; name: string; detail: string; updatedAt: number; open: boolean };
+type Filter = "all" | "clicker" | "sequence";
 
+/**
+ * Everything you've saved from the Clicker and Sequence screens, in one place.
+ * Saving happens on those screens; this is where you find, load and tidy things up.
+ */
 export function PresetsPage() {
-  const presets = useStore((s) => s.presets);
-  const active = useStore((s) => s.activePresetId);
-  const { savePreset, loadPreset, deletePreset, duplicatePreset, renamePreset } = useStore.getState();
-  const mode = useStore((s) => s.mode);
-  const [name, setName] = useState("");
+  const clickers = useStore((s) => s.clickerLibrary);
+  const sequences = useStore((s) => s.library);
+  const openClicker = useStore((s) => s.clickerDoc.savedId);
+  const openSeq = useStore((s) => s.sequence.savedId);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const save = () => {
-    const p = savePreset(name || (mode === "sequence" ? "Sequence" : "Clicker"));
-    setName("");
-    play("save");
-    toast.success(`Saved “${p.name}”.`);
+  const rows = useMemo<Row[]>(() => {
+    const all: Row[] = [
+      ...clickers.map((c) => ({ kind: "clicker" as const, id: c.id, name: c.name, detail: clickerSummary(c.clicker), updatedAt: c.updatedAt, open: c.id === openClicker })),
+      ...sequences.map((x) => ({ kind: "sequence" as const, id: x.id, name: x.name, detail: sequenceSummary(x), updatedAt: x.updatedAt, open: x.id === openSeq })),
+    ];
+    const needle = q.trim().toLowerCase();
+    return all
+      .filter((r) => filter === "all" || r.kind === filter)
+      .filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.detail.toLowerCase().includes(needle))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [clickers, sequences, openClicker, openSeq, filter, q]);
+
+  const load = (r: Row) => {
+    const st = useStore.getState();
+    if (r.kind === "clicker") {
+      const before = { clicker: structuredClone(st.clicker), clickerDoc: { ...st.clickerDoc } };
+      const lost = st.clickerDoc.dirty;
+      st.loadClicker(r.id);
+      st.setPage("clicker");
+      toast(`Loaded “${r.name}”.`, lost ? { description: `Unsaved changes to “${before.clickerDoc.name}” were set aside.`, action: { label: "Undo", onClick: () => useStore.setState(before) } } : undefined);
+    } else {
+      const before = structuredClone(st.sequence);
+      const lost = st.sequence.dirty;
+      st.loadSequence(r.id);
+      st.setPage("sequence");
+      toast(`Loaded “${r.name}”.`, lost ? { description: `Unsaved changes to “${before.name}” were set aside.`, action: { label: "Undo", onClick: () => useStore.setState({ sequence: before }) } } : undefined);
+    }
   };
 
   const exportAll = () => {
-    const blob = new Blob([JSON.stringify({ app: "cadence", version: 1, presets }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "cadence", version: 3, clickers, sequences }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "cadence-presets.json";
@@ -45,103 +65,126 @@ export function PresetsPage() {
   const importFile = async (f: File) => {
     try {
       const data = JSON.parse(await f.text());
-      const list: Preset[] = (data.presets ?? []).map((p: Preset) => ({ ...p, id: uid() }));
-      if (!list.length) throw new Error("No presets in that file.");
-      useStore.setState((s) => ({ presets: [...list, ...s.presets] }));
-      toast.success(`Imported ${list.length} preset${list.length === 1 ? "" : "s"}.`);
+      const st = useStore.getState();
+      const cl: SavedClicker[] = [];
+      const sq: SavedSequence[] = [];
+      for (const c of (data.clickers ?? []) as SavedClicker[]) cl.push({ ...c, id: uid(), name: uniqueName([...st.clickerLibrary, ...cl], c.name), updatedAt: Date.now() });
+      for (const x of (data.sequences ?? []) as SavedSequence[])
+        sq.push({ ...x, id: uid(), steps: withIds(x.steps), name: uniqueName([...st.library, ...sq], x.name), updatedAt: Date.now() });
+      // Files exported by Cadence 1.0/1.1.
+      for (const p of (data.presets ?? []) as LegacyPreset[]) {
+        if (p.mode === "sequence" && p.sequence?.steps?.length)
+          sq.push({ id: uid(), name: uniqueName([...st.library, ...sq], p.name), steps: withIds(p.sequence.steps), anchor: p.sequence.anchor ?? null, useAnchor: !!p.sequence.useAnchor, stop: p.sequence.stop ?? { kind: "never" }, updatedAt: Date.now() });
+        else if (p.clicker) cl.push({ id: uid(), name: uniqueName([...st.clickerLibrary, ...cl], p.name), clicker: p.clicker, updatedAt: Date.now() });
+      }
+      if (!cl.length && !sq.length) throw new Error("No presets in that file.");
+      useStore.setState((s) => ({ clickerLibrary: [...cl, ...s.clickerLibrary], library: [...sq, ...s.library] }));
+      toast.success(`Imported ${cl.length + sq.length} preset${cl.length + sq.length === 1 ? "" : "s"}.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't read that file.");
     }
   };
 
+  const total = clickers.length + sequences.length;
+
   return (
     <div className="flex flex-col gap-3">
-      <Panel title="Save current setup" hint={`Saves the ${mode} settings`}>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={mode === "sequence" ? "e.g. Daily report export" : "e.g. Idle game, 20 per second"}
-            aria-label="Preset name"
-            className="h-9 min-w-0 flex-1 rounded-[10px] border border-hairline bg-surface-2/70 px-3 text-[13px] outline-none placeholder:text-faint focus:border-violet-500/60"
-          />
-          <button type="submit" className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[10px] bg-[linear-gradient(135deg,#7B5CF0,#AE63F0)] px-4 text-[13px] font-medium text-white shadow-[0_8px_24px_-10px_rgba(123,92,240,0.9)] transition-[filter] hover:brightness-110">
-            <Plus className="size-4" /> Save preset
-          </button>
-        </form>
-      </Panel>
-
       <Panel
         title="Presets"
-        hint={presets.length ? `${presets.length}` : undefined}
+        hint={total ? `${clickers.length} clicker${clickers.length === 1 ? "" : "s"} · ${sequences.length} sequence${sequences.length === 1 ? "" : "s"}` : undefined}
         right={
           <div className="flex">
             <IconButton label="Import presets" onClick={() => fileRef.current?.click()}>
               <Upload className="size-4" />
             </IconButton>
-            <IconButton label="Export presets" onClick={exportAll}>
+            <IconButton label="Export all presets" onClick={exportAll}>
               <Download className="size-4" />
             </IconButton>
             <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
           </div>
         }
       >
-        {presets.length === 0 ? (
+        <div className="mb-3 flex items-center gap-2">
+          <div className="w-[300px]">
+            <Segmented<Filter>
+              label="Show"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: "all", label: "All" },
+                { value: "clicker", label: <><MousePointerClick className="size-3.5" /> Clickers</> },
+                { value: "sequence", label: <><ListOrdered className="size-3.5" /> Sequences</> },
+              ]}
+            />
+          </div>
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-hairline bg-surface-2/70 px-3 focus-within:border-violet-500/60">
+            <Search className="size-4 shrink-0 text-faint" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search presets" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-faint" />
+          </label>
+        </div>
+
+        {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-[12px] border border-dashed border-hairline py-10 text-center">
             <Bookmark className="size-6 text-violet-300" />
-            <p className="text-[13px]">No presets yet</p>
-            <p className="max-w-[320px] text-[12px] text-muted">Set things up the way you like, then save them here to load in one click.</p>
+            <p className="text-[13px]">{total === 0 ? "No presets yet" : "Nothing matches"}</p>
+            <p className="max-w-[340px] text-[12px] text-muted">
+              {total === 0 ? "Press Save on the Clicker or Sequence screen and it shows up here. Recordings are saved automatically." : "Try another word or filter."}
+            </p>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+          <ul className="flex flex-col gap-2">
             <AnimatePresence initial={false}>
-              {presets.map((p) => (
+              {rows.map((r) => (
                 <motion.li
-                  key={p.id}
+                  key={r.kind + r.id}
                   layout
-                  initial={{ opacity: 0, scale: 0.97 }}
+                  initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.97 }}
+                  exit={{ opacity: 0, scale: 0.98 }}
                   className={clsx(
                     "group flex items-center gap-3 rounded-[12px] border p-3 transition-colors duration-150",
-                    active === p.id ? "border-violet-500/60 bg-violet-500/10" : "border-hairline bg-surface-2/50 hover:border-hairline-strong",
+                    r.open ? "border-violet-500/50 bg-violet-500/[0.08]" : "border-hairline bg-surface-2/50 hover:border-hairline-strong",
                   )}
                 >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-violet-500/15 text-violet-300">
-                    {p.mode === "sequence" ? <ListOrdered className="size-4" /> : <MousePointerClick className="size-4" />}
+                  <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-violet-500/15 text-violet-300" title={r.kind === "clicker" ? "Clicker" : "Sequence"}>
+                    {r.kind === "sequence" ? <ListOrdered className="size-4" /> : <MousePointerClick className="size-4" />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <input
-                      defaultValue={p.name}
-                      aria-label="Preset name"
-                      onBlur={(e) => e.target.value.trim() && renamePreset(p.id, e.target.value.trim())}
-                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                      className="w-full truncate rounded bg-transparent text-[13px] font-medium outline-none focus:bg-white/[0.04]"
-                    />
-                    <p className="truncate text-[12px] text-muted">{summary(p)}</p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        key={r.name}
+                        defaultValue={r.name}
+                        aria-label="Preset name"
+                        onBlur={(e) => e.target.value.trim() && e.target.value !== r.name && useStore.getState().renameSaved(r.kind, r.id, e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        className="min-w-0 flex-1 truncate rounded bg-transparent text-[13px] font-medium outline-none focus:bg-white/[0.04]"
+                      />
+                      {r.open && <span className="shrink-0 rounded-full border border-lime/40 px-1.5 text-[10px] leading-[16px] text-lime">Open</span>}
+                    </div>
+                    <p className="truncate text-[12px] text-muted">
+                      <span className="text-faint">{r.kind === "clicker" ? "Clicker" : "Sequence"} ·</span> {r.detail} <span className="text-faint">· {ago(r.updatedAt)}</span>
+                    </p>
                   </div>
                   <div className="flex opacity-50 transition-opacity group-hover:opacity-100">
-                    <IconButton label="Duplicate" onClick={() => duplicatePreset(p.id)}>
+                    <IconButton
+                      label="Duplicate"
+                      onClick={() => {
+                        const st = useStore.getState();
+                        const c = r.kind === "clicker" ? st.duplicateClicker(r.id) : st.duplicateSequence(r.id);
+                        if (c) toast(`Duplicated as “${c.name}”.`);
+                      }}
+                    >
                       <Copy className="size-3.5" />
                     </IconButton>
-                    <IconButton label="Delete" danger onClick={() => deletePreset(p.id)}>
+                    <IconButton label="Delete" danger onClick={() => deleteWithUndo(r.kind, r.id)}>
                       <Trash2 className="size-3.5" />
                     </IconButton>
                   </div>
                   <button
-                    onClick={() => {
-                      loadPreset(p.id);
-                      toast(`Loaded “${p.name}”.`);
-                    }}
+                    onClick={() => load(r)}
                     className="h-8 cursor-pointer rounded-[9px] border border-violet-500/50 px-3 text-[12px] font-medium text-violet-300 transition-colors hover:bg-violet-500/20"
                   >
-                    Load
+                    {r.open ? "Go to" : "Load"}
                   </button>
                 </motion.li>
               ))}
