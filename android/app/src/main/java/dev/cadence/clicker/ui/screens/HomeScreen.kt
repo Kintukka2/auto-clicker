@@ -1,6 +1,8 @@
 package dev.cadence.clicker.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,7 +52,6 @@ import dev.cadence.clicker.ui.components.CadenceMark
 import dev.cadence.clicker.ui.components.CadenceSlider
 import dev.cadence.clicker.ui.components.ChipRow
 import dev.cadence.clicker.ui.components.CoreButton
-import dev.cadence.clicker.ui.components.GhostButton
 import dev.cadence.clicker.ui.components.GlassCard
 import dev.cadence.clicker.ui.components.Readout
 import dev.cadence.clicker.ui.components.SectionLabel
@@ -73,11 +74,12 @@ fun HomeContent(
     overlayShown: Boolean,
     onCore: () -> Unit,
     onConfig: ((ClickConfig) -> ClickConfig) -> Unit,
-    onSavePreset: () -> Unit,
     modifier: Modifier = Modifier,
     library: List<SavedSequence> = emptyList(),
+    clickers: List<dev.cadence.clicker.model.SavedClicker> = emptyList(),
     newIds: Set<String> = emptySet(),
     sequenceActions: SequenceActions = SequenceActions(),
+    clickerActions: SequenceActions = SequenceActions(),
     libraryOpenInitially: Boolean = false,
 ) {
     val running = status == RunStatus.Running || status is RunStatus.Countdown
@@ -123,13 +125,11 @@ fun HomeContent(
 
         Spacer(Modifier.height(12.dp))
 
-        // Sequence name, saved list, Save / Save as
-        AnimatedVisibility(
-            visible = config.mode == Mode.Sequence,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            SequenceHeader(config, library, sequenceActions, Modifier.padding(bottom = 12.dp), libraryOpenInitially)
+        // Name, saved list, Save / Save as: for the clicker or the sequence, whichever is open.
+        // Everything saved here shows up on the Presets tab.
+        AnimatedContent(targetState = config.mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "header") { m ->
+            if (m == Mode.Sequence) SequenceHeader(config, library, sequenceActions, Modifier.padding(bottom = 12.dp), libraryOpenInitially)
+            else ClickerHeader(config, clickers, clickerActions, Modifier.padding(bottom = 12.dp), libraryOpenInitially)
         }
 
         // Mode
@@ -258,23 +258,23 @@ fun HomeContent(
                 Spacer(Modifier.height(10.dp))
                 Segmented(
                     options = StopKind.entries,
-                    selected = config.stopKind,
+                    selected = config.activeStopKind,
                     label = { when (it) { StopKind.Never -> "Never"; StopKind.AfterCycles -> "After cycles"; StopKind.AfterSeconds -> "After time" } },
-                    onSelect = { k -> onConfig { it.copy(stopKind = k) } },
+                    onSelect = { k -> onConfig { it.withActiveStop(kind = k) } },
                 )
-                AnimatedVisibility(visible = config.stopKind != StopKind.Never) {
+                AnimatedVisibility(visible = config.activeStopKind != StopKind.Never) {
                     Column(Modifier.padding(top = 12.dp)) {
-                        if (config.stopKind == StopKind.AfterCycles) {
+                        if (config.activeStopKind == StopKind.AfterCycles) {
                             Stepper(
-                                value = config.stopCycles.toString(), unit = if (config.mode == Mode.Single) "taps" else "cycles",
-                                onMinus = { onConfig { it.copy(stopCycles = stepCount(it.stopCycles, -1)) } },
-                                onPlus = { onConfig { it.copy(stopCycles = stepCount(it.stopCycles, +1)) } },
+                                value = config.activeStopCycles.toString(), unit = if (config.mode == Mode.Single) "taps" else "cycles",
+                                onMinus = { onConfig { it.withActiveStop(cycles = stepCount(it.activeStopCycles, -1)) } },
+                                onPlus = { onConfig { it.withActiveStop(cycles = stepCount(it.activeStopCycles, +1)) } },
                             )
                         } else {
                             Stepper(
-                                value = formatSeconds(config.stopSeconds), unit = "",
-                                onMinus = { onConfig { it.copy(stopSeconds = stepSeconds(it.stopSeconds, -1)) } },
-                                onPlus = { onConfig { it.copy(stopSeconds = stepSeconds(it.stopSeconds, +1)) } },
+                                value = formatSeconds(config.activeStopSeconds), unit = "",
+                                onMinus = { onConfig { it.withActiveStop(seconds = stepSeconds(it.activeStopSeconds, -1)) } },
+                                onPlus = { onConfig { it.withActiveStop(seconds = stepSeconds(it.activeStopSeconds, +1)) } },
                             )
                         }
                     }
@@ -291,8 +291,6 @@ fun HomeContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        GhostButton("Save as preset", onSavePreset, Modifier.fillMaxWidth())
         Spacer(Modifier.height(24.dp))
     }
 }

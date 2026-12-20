@@ -52,12 +52,23 @@ export type Hotkeys = { toggle: string; record: string };
 /** A step in the editor carries a stable id for drag-and-drop. */
 export type EditorStep = Step & { id: string };
 
-export type Preset = {
+/** Name and save state of what's open on the Clicker screen. */
+export type ClickerDoc = { name: string; savedId: string | null; dirty: boolean };
+
+export type SavedClicker = {
+  id: string;
+  name: string;
+  clicker: ClickerSettings;
+  updatedAt: number;
+};
+
+/** v1/v2 presets, read only for migration. */
+export type LegacyPreset = {
   id: string;
   name: string;
   createdAt: number;
   clicker: ClickerSettings;
-  sequence: SequenceSettings;
+  sequence: Partial<SequenceSettings>;
   mode: Mode;
 };
 

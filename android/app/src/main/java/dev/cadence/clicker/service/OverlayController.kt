@@ -146,7 +146,11 @@ class OverlayController(
                 .distinctUntilChanged()
                 .combine(LiveState.newIds) { shape, ids -> shape to ids }
                 .distinctUntilChanged()
-                .collect { rebuildMarkers(config.config.value) }
+                .collect {
+                    // Switching mode may leave the new mode without a point yet.
+                    ensureTargets()
+                    rebuildMarkers(config.config.value)
+                }
         }
         jobs += scope.launch {
             LiveState.fired.collect { i -> markers.firstOrNull { it.index == i && !it.isEnd }?.view?.flash() }
@@ -181,8 +185,11 @@ class OverlayController(
     }
 
     private fun ensureTargets() {
-        if (config.config.value.targets.isEmpty()) {
-            val s = screenSize()
+        val c = config.config.value
+        val s = screenSize()
+        if (c.mode == Mode.Single && c.singleTarget == null) {
+            config.update { it.copy(singleTarget = it.targets.firstOrNull()?.copy(id = dev.cadence.clicker.model.newId()) ?: Target(s.x / 2f, s.y / 2f)) }
+        } else if (c.mode == Mode.Sequence && c.targets.isEmpty()) {
             config.update { it.copy(targets = listOf(Target(s.x / 2f, s.y / 2f))) }
         }
     }
@@ -195,7 +202,11 @@ class OverlayController(
         val target = Target(s.x / 2f - dp(80) + off, s.y / 2f - dp(80) + off)
         // Steps added to a saved sequence are marked new until it is saved or left.
         if (before.savedId != null) LiveState.newIds.value = LiveState.newIds.value + target.id
-        config.update { it.copy(mode = Mode.Sequence, targets = it.targets + target) }
+        // From Single mode, the sequence starts with a copy of the single point.
+        config.update {
+            val seed = if (it.targets.isEmpty()) listOfNotNull(it.singleTarget?.copy(id = dev.cadence.clicker.model.newId())) else it.targets
+            it.copy(mode = Mode.Sequence, targets = seed + target)
+        }
         bar?.let { haptic(it) }
     }
 
@@ -274,19 +285,18 @@ class OverlayController(
 
     private fun commitPosition(index: Int, isEnd: Boolean, x: Float, y: Float) {
         config.update { c ->
-            if (index !in c.targets.indices) return@update c
-            val t = c.targets[index]
+            val t = c.activeTargets.getOrNull(index) ?: return@update c
             val moved = if (isEnd) {
                 t.copy(endX = x, endY = y)
             } else {
                 // Move the swipe end with the start so the swipe keeps its shape.
                 t.copy(x = x, y = y, endX = t.endX + (x - t.x), endY = t.endY + (y - t.y))
             }
-            c.copy(targets = c.targets.toMutableList().also { it[index] = moved })
+            c.withActiveTarget(index, moved)
         }
         // A start-point move shifts the end marker too.
         if (!isEnd) {
-            val t = config.config.value.targets.getOrNull(index) ?: return
+            val t = config.config.value.activeTargets.getOrNull(index) ?: return
             markers.firstOrNull { it.index == index && it.isEnd }?.let { m ->
                 m.params.x = (t.endX - m.params.width / 2).roundToInt()
                 m.params.y = (t.endY - m.params.height / 2).roundToInt()

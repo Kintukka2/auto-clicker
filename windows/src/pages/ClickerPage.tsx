@@ -4,6 +4,7 @@ import { pick } from "../lib/actions";
 import { cpsOf, fmtCps } from "../lib/format";
 import { useStore } from "../lib/store";
 import type { Button, ClickType, StopRule } from "../lib/types";
+import { ClickerHeader } from "../components/SequenceHeader";
 import { Chip, Field, NumberField, Panel, Segmented, Slider } from "../components/ui";
 
 const INTERVAL_PRESETS = [1000, 250, 100, 50, 20, 10];
@@ -16,6 +17,7 @@ export function ClickerPage() {
 
   return (
     <div className="flex flex-col gap-3">
+      <ClickerHeader />
       <Panel
         title="Interval"
         right={
