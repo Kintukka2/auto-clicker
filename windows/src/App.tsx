@@ -114,6 +114,11 @@ function useSync() {
     api.setHotkeys(hotkeys).catch((e) => toast.error(String(e)));
   }, [hotkeys]);
 
+  const overlay = useStore((s) => s.settings.overlay !== false);
+  useEffect(() => {
+    api.setOverlayEnabled(overlay).catch(() => {});
+  }, [overlay]);
+
   const pinned = useStore((s) => s.settings.alwaysOnTop);
   const mini = useStore((s) => s.mini);
   useEffect(() => {

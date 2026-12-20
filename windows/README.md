@@ -30,7 +30,7 @@ You can change both hotkeys in Settings.
 
 ### Sequence
 - **Header:** the sequence's name, a **Saved** menu (load, new, duplicate, delete), **Save** and **Save as**. An orange dot means unsaved changes. Loading another sequence over unsaved changes offers Undo.
-- **Recording into an existing sequence** asks where the new steps go: at the end, at the start, after step N, or as a new sequence. A new sequence is saved right away as `New-SequenceN` (one past the highest number saved), and the old one stays in the list.
+- **Recording into an existing sequence** asks where the new steps go: at the end, at the start, after step N, or as a new sequence. A new sequence is saved right away as `New-SequenceN` (one past the highest number saved), and the old one stays in the list. Steps that were just added get an orange border and a **NEW** tag. These stay until you save, record again, or leave the Sequence screen.
 - Record with **F9**, or add steps by hand: click, wait, key combo (`Ctrl+Shift+S`) or text. Typed words are recorded as one Text step (`charm city`), not one step per key.
 - Every step can be edited. Drag steps to reorder them, and duplicate or delete them.
 - **Follow a window:** points are saved relative to a window. If the window moves, the sequence still clicks in the right place. Browser tab titles change, so if the exact title is gone Cadence falls back to a partial title match, then to the same program (e.g. `chrome.exe`).
@@ -38,6 +38,7 @@ You can change both hotkeys in Settings.
 
 ### Everything else
 - **Presets:** save, rename, duplicate, delete, and import or export them as JSON.
+- **Screen glow:** while recording (red) or running (orange), every monitor gets a soft glow around its edges and a small status pill. Clicks pass straight through it, and it never takes focus. You can turn it off in Settings.
 - **Mini mode:** shrinks Cadence to a small always-on-top HUD with a start button and live numbers.
 - **Readout:** clicks, live clicks per second, elapsed time and a CPS sparkline.
 - **Sound:** short sound cues (made with earshot). You can turn them off in Settings.

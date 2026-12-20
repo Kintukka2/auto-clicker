@@ -12,6 +12,7 @@ type Events = {
   "cadence://recorded": Recorded;
   "cadence://record-progress": number;
   "cadence://hotkey": "toggle" | "record-ask";
+  "cadence://overlay": string;
 };
 
 // ---- simulator -------------------------------------------------------------------------
@@ -159,6 +160,9 @@ export const api = {
     const anchor = (mode.kind !== "replace" && sim.config?.anchor) || { title: "Untitled - Notepad", left: 320, top: 180, process: "notepad.exe" };
     emit("cadence://recorded", { steps, anchor, mode, added: fresh.length });
     emit("cadence://state", { state: "idle", remainingMs: 0, reason: "recorded", message: null });
+  },
+  async setOverlayEnabled(enabled: boolean) {
+    if (inTauri) return tauriInvoke<void>("set_overlay_enabled", { enabled });
   },
   async setHotkeys(hotkeys: Hotkeys) {
     if (inTauri) return tauriInvoke<void>("set_hotkeys", { hotkeys });

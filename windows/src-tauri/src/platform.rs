@@ -179,7 +179,15 @@ mod imp {
             }
             let root = GetAncestor(h, GA_ROOT);
             let root = if root.is_null() { h } else { root };
-            Some(info_of(root))
+            let info = info_of(root);
+            if !info.title.starts_with("Cadence") {
+                return Some(info);
+            }
+            // Under one of our own windows (overlay, picker): take the topmost real window
+            // at that point instead.
+            list_windows().into_iter().find(|w| {
+                !w.title.starts_with("Cadence") && x >= w.rect.left && x < w.rect.right && y >= w.rect.top && y < w.rect.bottom
+            })
         }
     }
 }

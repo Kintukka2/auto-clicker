@@ -85,7 +85,7 @@ export function beginRecord() {
 
 export async function startRecording(mode: RecordMode) {
   const s = useStore.getState();
-  s.set({ recordAskOpen: false, recordCount: 0 });
+  s.set({ recordAskOpen: false, recordCount: 0, newStepIds: [] });
   // "Start over" never throws work away: keep the current sequence in the library first.
   if (mode.kind === "replace" && s.sequence.steps.length > 0 && (s.sequence.dirty || !s.sequence.savedId)) {
     const saved = s.saveSequence();
@@ -112,7 +112,8 @@ export function applyRecording(r: Recorded) {
     return;
   }
   const steps = withIds(r.steps);
-  if (r.mode.kind === "replace" || s.sequence.steps.length === 0) {
+  const old = s.sequence.steps;
+  if (r.mode.kind === "replace" || old.length === 0) {
     // A brand-new recording: name it and save it straight away so it can't be lost.
     useStore.setState({
       sequence: {
@@ -130,7 +131,18 @@ export function applyRecording(r: Recorded) {
     play("save");
     toast.success(`Recorded ${r.added} step${r.added === 1 ? "" : "s"} · saved as ${saved.name}.`);
   } else {
+    // Keep the existing steps' ids (so nothing on screen jumps) and mark the new ones.
+    const at = r.mode.kind === "append" ? old.length : Math.min(r.mode.index, old.length);
+    const newIds: string[] = [];
+    if (steps.length === old.length + r.added) {
+      steps.forEach((st, i) => {
+        if (i < at) st.id = old[i].id;
+        else if (i >= at + r.added) st.id = old[i - r.added].id;
+        else newIds.push(st.id);
+      });
+    }
     s.setSequence({ steps, anchor: r.anchor });
+    useStore.setState({ newStepIds: newIds });
     useStore.setState({ mode: "sequence" });
     play("save");
     const where = r.mode.kind === "append" ? "to the end" : r.mode.index === 0 ? "to the start" : `after step ${r.mode.index}`;

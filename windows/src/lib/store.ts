@@ -25,6 +25,8 @@ export type Settings = {
   alwaysOnTop: boolean;
   reduceMotion: boolean;
   failsafe: boolean;
+  /** Subtle glow over every screen while recording or running. */
+  overlay: boolean;
 };
 
 type LastRun = { clicks: number; cycles: number; elapsedMs: number; reason: string | null; mode: Mode } | null;
@@ -54,6 +56,8 @@ type Store = {
   mini: boolean;
   paletteOpen: boolean;
   recordAskOpen: boolean;
+  /** Steps added by the last recording into an existing sequence (shown as NEW). */
+  newStepIds: string[];
 
   setPage: (p: Page) => void;
   setClicker: (patch: Partial<ClickerSettings>) => void;
@@ -147,6 +151,7 @@ export const useStore = create<Store>()(
         alwaysOnTop: false,
         reduceMotion: false,
         failsafe: true,
+        overlay: true,
       },
       activePresetId: null,
 
@@ -158,8 +163,15 @@ export const useStore = create<Store>()(
       mini: false,
       paletteOpen: false,
       recordAskOpen: false,
+      newStepIds: [],
 
-      setPage: (page) => set((s) => ({ page, mode: page === "clicker" || page === "sequence" ? page : s.mode })),
+      setPage: (page) =>
+        set((s) => ({
+          page,
+          mode: page === "clicker" || page === "sequence" ? page : s.mode,
+          // NEW marks last until you leave the sequence screen.
+          newStepIds: page === "sequence" ? s.newStepIds : [],
+        })),
       setClicker: (patch) => set((s) => ({ clicker: { ...s.clicker, ...patch }, activePresetId: null })),
       setSequence: (patch) =>
         set((s) => ({ sequence: { ...s.sequence, dirty: true, ...patch }, activePresetId: null })),
@@ -177,12 +189,13 @@ export const useStore = create<Store>()(
           set({
             library: s.library.map((x) => (x.id === saved.id ? saved : x)),
             sequence: { ...seq, name: saved.name, dirty: false },
+            newStepIds: [],
           });
           return saved;
         }
         const name = uniqueName(s.library, seq.name.trim() || nextAutoName(s.library));
         const saved = toSaved(seq, uid(), name);
-        set({ library: [saved, ...s.library], sequence: { ...seq, name, savedId: saved.id, dirty: false } });
+        set({ library: [saved, ...s.library], sequence: { ...seq, name, savedId: saved.id, dirty: false }, newStepIds: [] });
         return saved;
       },
       saveSequenceAs: (name) => {
@@ -191,6 +204,7 @@ export const useStore = create<Store>()(
         set({
           library: [saved, ...s.library],
           sequence: { ...s.sequence, name: saved.name, savedId: saved.id, dirty: false },
+          newStepIds: [],
         });
         return saved;
       },
@@ -208,9 +222,11 @@ export const useStore = create<Store>()(
             stop: { ...x.stop },
           },
           mode: "sequence",
+          newStepIds: [],
         });
       },
-      newSequence: () => set((s) => ({ sequence: emptySequence(nextAutoName(s.library, s.sequence.name)), mode: "sequence" })),
+      newSequence: () =>
+        set((s) => ({ sequence: emptySequence(nextAutoName(s.library, s.sequence.name)), mode: "sequence", newStepIds: [] })),
       duplicateSequence: (id) => {
         const s = get();
         const x = s.library.find((l) => l.id === id);

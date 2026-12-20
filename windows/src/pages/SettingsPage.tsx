@@ -91,6 +91,9 @@ export function SettingsPage() {
         <Row title="Always on top" desc="Keep Cadence above other windows.">
           <Switch label="Always on top" checked={s.alwaysOnTop} onChange={(alwaysOnTop) => setSettings({ alwaysOnTop })} />
         </Row>
+        <Row title="Screen glow" desc="A soft glow around every screen while recording (red) or running (orange). Clicks pass straight through it.">
+          <Switch label="Screen glow" checked={s.overlay !== false} onChange={(overlay) => setSettings({ overlay })} />
+        </Row>
         <Row title="Reduce motion" desc="Turn off the breathing glow and click ripples.">
           <Switch label="Reduce motion" checked={s.reduceMotion} onChange={(reduceMotion) => setSettings({ reduceMotion })} />
         </Row>
@@ -98,7 +101,7 @@ export function SettingsPage() {
 
       <Panel title="About">
         <p className="text-[12px] text-muted">
-          Cadence 1.1 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
+          Cadence 1.2 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
           Some games and anti-cheat systems block simulated input; use it where automation is allowed.
         </p>
       </Panel>

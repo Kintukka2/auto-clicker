@@ -122,6 +122,7 @@ function StepRow({ step, index }: { step: EditorStep; index: number }) {
   const engine = useStore((s) => s.engine);
   const current = useStore((s) => s.tick.step);
   const active = engine === "running" && current === index;
+  const isNew = useStore((s) => s.newStepIds.includes(step.id));
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const update = (patch: Partial<EditorStep>) =>
     setSteps((steps) => steps.map((s) => (s.id === step.id ? ({ ...s, ...patch } as EditorStep) : s)));
@@ -137,9 +138,20 @@ function StepRow({ step, index }: { step: EditorStep; index: number }) {
       style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined }}
       className={clsx(
         "group relative flex min-h-12 items-center gap-2 rounded-[12px] border bg-surface-2/60 py-1.5 pr-1.5 pl-1 transition-[border-color,background,box-shadow] duration-150",
-        isDragging ? "border-violet-500/60 shadow-[0_12px_30px_-10px_rgba(123,92,240,0.6)]" : active ? "border-ember/60 bg-ember/[0.06]" : "border-hairline hover:border-hairline-strong",
+        isDragging
+          ? "border-violet-500/60 shadow-[0_12px_30px_-10px_rgba(123,92,240,0.6)]"
+          : active
+            ? "border-ember/60 bg-ember/[0.06]"
+            : isNew
+              ? "border-ember/45 bg-ember/[0.035] shadow-[inset_0_0_0_1px_rgba(255,138,54,0.12)]"
+              : "border-hairline hover:border-hairline-strong",
       )}
     >
+      {isNew && (
+        <span className="pointer-events-none absolute -top-[7px] right-3 rounded-full border border-ember/50 bg-[#1f140f] px-1.5 text-[9.5px] leading-[14px] font-semibold tracking-[0.1em] text-ember">
+          NEW
+        </span>
+      )}
       {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-ember shadow-[0_0_10px_#FF8A36]" />}
       <button {...attributes} {...listeners} aria-label="Drag to reorder" className="grid h-8 w-5 cursor-grab place-items-center text-faint hover:text-muted active:cursor-grabbing">
         <GripVertical className="size-4" />

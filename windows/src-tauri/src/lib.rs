@@ -6,7 +6,7 @@ use engine::{Engine, Mode, RunConfig, StatePayload, EV_STATE};
 use parking_lot::Mutex;
 use recorder::RecordMode;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Listener, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const EV_PICKED: &str = "cadence://picked";
@@ -26,13 +26,93 @@ impl Default for Hotkeys {
     }
 }
 
-#[derive(Default)]
 struct AppState {
     engine: Engine,
     /// The config the UI last pushed. Hotkeys and buttons both run exactly this.
     config: Mutex<Option<RunConfig>>,
     hotkeys: Mutex<Hotkeys>,
     record_mode: Mutex<RecordMode>,
+    /// Show the subtle on-screen glow while recording or running.
+    overlay_enabled: std::sync::atomic::AtomicBool,
+    /// Which overlay is up right now ("recording", "running"), if any.
+    overlay_mode: Mutex<Option<String>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            engine: Engine::default(),
+            config: Mutex::new(None),
+            hotkeys: Mutex::new(Hotkeys::default()),
+            record_mode: Mutex::new(RecordMode::default()),
+            overlay_enabled: std::sync::atomic::AtomicBool::new(true),
+            overlay_mode: Mutex::new(None),
+        }
+    }
+}
+
+// ---- screen overlay -------------------------------------------------------------------
+// One click-through, never-focused, transparent window per monitor. Created when a
+// recording or run starts and closed when it ends, so nothing sits over the screen idle.
+
+const OVERLAY_PREFIX: &str = "overlay-";
+
+fn set_overlay(app: &AppHandle, mode: Option<&str>) {
+    let state = app.state::<AppState>();
+    let mode = if state.overlay_enabled.load(std::sync::atomic::Ordering::Relaxed) { mode } else { None };
+    {
+        let mut cur = state.overlay_mode.lock();
+        if cur.as_deref() == mode {
+            return;
+        }
+        *cur = mode.map(String::from);
+    }
+    let app = app.clone();
+    let mode = mode.map(String::from);
+    let hk = state.hotkeys.lock().clone();
+    // Window creation must not run on the event-loop thread (it can deadlock on Windows).
+    std::thread::spawn(move || {
+        let existing: Vec<_> = app.webview_windows().into_iter().filter(|(l, _)| l.starts_with(OVERLAY_PREFIX)).collect();
+        let Some(mode) = mode else {
+            for (_, w) in existing {
+                let _ = w.close();
+            }
+            return;
+        };
+        if !existing.is_empty() {
+            let _ = app.emit("cadence://overlay", &mode);
+            return;
+        }
+        let monitors = app.available_monitors().unwrap_or_default();
+        for (i, m) in monitors.iter().enumerate() {
+            let url = format!("index.html#overlay?mode={mode}&toggle={}&record={}&primary={}", hk.toggle, hk.record, i == 0);
+            let built = WebviewWindowBuilder::new(&app, format!("{OVERLAY_PREFIX}{i}"), WebviewUrl::App(url.into()))
+                .title("Cadence overlay")
+                .decorations(false)
+                .transparent(true)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .shadow(false)
+                .focused(false)
+                .focusable(false)
+                .visible(false)
+                .build();
+            let Ok(w) = built else { continue };
+            let _ = w.set_position(*m.position());
+            let _ = w.set_size(*m.size());
+            let _ = w.set_ignore_cursor_events(true);
+            let _ = w.show();
+        }
+        // A run may have ended while we were building.
+        if app.state::<AppState>().overlay_mode.lock().is_none() {
+            for (l, w) in app.webview_windows() {
+                if l.starts_with(OVERLAY_PREFIX) {
+                    let _ = w.close();
+                }
+            }
+        }
+    });
 }
 
 #[derive(Serialize, Clone)]
@@ -177,7 +257,7 @@ async fn cursor_pos() -> Result<(i32, i32), String> {
 #[tauri::command]
 async fn list_windows() -> Result<Vec<platform::WindowInfo>, String> {
     let mut w = platform::list_windows();
-    w.retain(|w| w.title != "Cadence" && w.title != "Cadence picker");
+    w.retain(|w| !w.title.starts_with("Cadence"));
     Ok(w)
 }
 
@@ -207,6 +287,16 @@ async fn set_hotkeys(app: AppHandle, hotkeys: Hotkeys) -> Result<(), String> {
     gs.register(t).map_err(|e| format!("{}: {e}", hotkeys.toggle))?;
     gs.register(r).map_err(|e| format!("{}: {e}", hotkeys.record))?;
     *app.state::<AppState>().hotkeys.lock() = hotkeys;
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_overlay_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.overlay_enabled.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    if !enabled {
+        set_overlay(&app, None);
+    }
     Ok(())
 }
 
@@ -318,6 +408,19 @@ pub fn run() {
         )
         .manage(AppState::default())
         .setup(|app| {
+            // Drive the screen overlay from the engine's own state events.
+            let handle = app.handle().clone();
+            app.listen_any(EV_STATE, move |event| {
+                let state = serde_json::from_str::<serde_json::Value>(event.payload())
+                    .ok()
+                    .and_then(|v| v.get("state").and_then(|s| s.as_str()).map(String::from));
+                match state.as_deref() {
+                    Some("recording") => set_overlay(&handle, Some("recording")),
+                    Some("countdown") | Some("running") => set_overlay(&handle, Some("running")),
+                    Some("idle") => set_overlay(&handle, None),
+                    _ => {}
+                }
+            });
             let state = app.state::<AppState>();
             let hk = state.hotkeys.lock().clone();
             let gs = app.global_shortcut();
@@ -337,6 +440,7 @@ pub fn run() {
             start_recording,
             stop_recording,
             set_hotkeys,
+            set_overlay_enabled,
             open_picker,
             picker_done
         ])
