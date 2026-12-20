@@ -5,13 +5,14 @@ import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
 import { AppWindow, Clock, Copy, Crosshair, GripVertical, Keyboard, MousePointerClick, Circle, Trash2, Type } from "lucide-react";
 import { useEffect, useState } from "react";
-import { pick, startRecording, stopRecording } from "../lib/actions";
+import { beginRecord, pick, stopRecording } from "../lib/actions";
 import { api } from "../lib/bridge";
 import { fmtMs } from "../lib/format";
 import { uid, useStore } from "../lib/store";
 import type { Button, EditorStep, WindowInfo } from "../lib/types";
 import { IconButton, Kbd, Panel, Switch } from "../components/ui";
 import { FeelPanel, StopPanel } from "./ClickerPage";
+import { SequenceHeader } from "../components/SequenceHeader";
 
 export function SequencePage() {
   const seq = useStore((s) => s.sequence);
@@ -35,12 +36,13 @@ export function SequencePage() {
 
   return (
     <div className="flex flex-col gap-3">
+      <SequenceHeader />
       <Panel
         title="Steps"
         hint={seq.steps.length ? `${seq.steps.length} steps · one loop ≈ ${fmtMs(total)}` : undefined}
         right={
           <button
-            onClick={recording ? stopRecording : startRecording}
+            onClick={recording ? stopRecording : beginRecord}
             className="flex h-8 cursor-pointer items-center gap-2 rounded-[9px] border border-danger/40 bg-danger/10 px-3 text-[12px] font-medium text-danger transition-colors duration-150 hover:bg-danger/20"
           >
             {recording ? <span className="size-2.5 rounded-[2px] bg-danger" /> : <Circle className="size-3 fill-danger" />}
@@ -120,6 +122,7 @@ function StepRow({ step, index }: { step: EditorStep; index: number }) {
   const engine = useStore((s) => s.engine);
   const current = useStore((s) => s.tick.step);
   const active = engine === "running" && current === index;
+  const isNew = useStore((s) => s.newStepIds.includes(step.id));
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const update = (patch: Partial<EditorStep>) =>
     setSteps((steps) => steps.map((s) => (s.id === step.id ? ({ ...s, ...patch } as EditorStep) : s)));
@@ -135,9 +138,20 @@ function StepRow({ step, index }: { step: EditorStep; index: number }) {
       style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined }}
       className={clsx(
         "group relative flex min-h-12 items-center gap-2 rounded-[12px] border bg-surface-2/60 py-1.5 pr-1.5 pl-1 transition-[border-color,background,box-shadow] duration-150",
-        isDragging ? "border-violet-500/60 shadow-[0_12px_30px_-10px_rgba(123,92,240,0.6)]" : active ? "border-ember/60 bg-ember/[0.06]" : "border-hairline hover:border-hairline-strong",
+        isDragging
+          ? "border-violet-500/60 shadow-[0_12px_30px_-10px_rgba(123,92,240,0.6)]"
+          : active
+            ? "border-ember/60 bg-ember/[0.06]"
+            : isNew
+              ? "border-ember/45 bg-ember/[0.035] shadow-[inset_0_0_0_1px_rgba(255,138,54,0.12)]"
+              : "border-hairline hover:border-hairline-strong",
       )}
     >
+      {isNew && (
+        <span className="pointer-events-none absolute -top-[7px] right-3 rounded-full border border-ember/50 bg-[#1f140f] px-1.5 text-[9.5px] leading-[14px] font-semibold tracking-[0.1em] text-ember">
+          NEW
+        </span>
+      )}
       {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-ember shadow-[0_0_10px_#FF8A36]" />}
       <button {...attributes} {...listeners} aria-label="Drag to reorder" className="grid h-8 w-5 cursor-grab place-items-center text-faint hover:text-muted active:cursor-grabbing">
         <GripVertical className="size-4" />
@@ -278,12 +292,13 @@ function AnchorPanel() {
       right={<Switch label="Follow a window" checked={seq.useAnchor} onChange={(useAnchor) => { setSeq({ useAnchor }); if (useAnchor && !seq.anchor) setOpen(true); }} />}
     >
       <p className="text-[12px] text-muted">
-        Points move with the window, so the sequence still lands if the window is moved. Size and zoom must stay the same.
+        Points move with the window, so the sequence still lands if the window is moved. If the title changes (a browser tab, say), Cadence looks for the same program. Size and zoom must stay the same.
       </p>
       <div className="mt-3 flex items-center gap-2">
         <div className={clsx("flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border px-3", seq.useAnchor && seq.anchor ? "border-violet-500/40 bg-violet-500/10" : "border-hairline bg-surface-2/60")}>
           <AppWindow className="size-4 shrink-0 text-violet-300" />
           <span className="truncate text-[13px]">{seq.anchor?.title ?? "No window chosen"}</span>
+          {seq.anchor?.process && <span className="shrink-0 text-[11px] text-faint">{seq.anchor.process}</span>}
           {seq.anchor && <span className="num ml-auto shrink-0 text-[11px] text-faint">@ {seq.anchor.left}, {seq.anchor.top}</span>}
         </div>
         <button onClick={() => setOpen((o) => !o)} className="h-9 cursor-pointer rounded-[10px] border border-hairline px-3 text-[12px] text-muted transition-colors hover:border-hairline-strong hover:text-text">
@@ -297,11 +312,12 @@ function AnchorPanel() {
             {wins.map((w) => (
               <li key={w.title + w.rect.left}>
                 <button
-                  onClick={() => { setSeq({ anchor: { title: w.title, left: w.rect.left, top: w.rect.top }, useAnchor: true }); setOpen(false); }}
+                  onClick={() => { setSeq({ anchor: { title: w.title, left: w.rect.left, top: w.rect.top, process: w.process }, useAnchor: true }); setOpen(false); }}
                   className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-[12px] text-muted transition-colors hover:bg-white/[0.04] hover:text-text"
                 >
                   <AppWindow className="size-3.5 shrink-0" />
                   <span className="truncate">{w.title}</span>
+                  {w.process && <span className="shrink-0 text-[11px] text-faint">{w.process}</span>}
                   <span className="num ml-auto text-[11px] text-faint">{w.rect.right - w.rect.left}×{w.rect.bottom - w.rect.top}</span>
                 </button>
               </li>

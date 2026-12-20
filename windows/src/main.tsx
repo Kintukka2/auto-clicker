@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App";
 import { Picker } from "./Picker";
+import { Overlay } from "./Overlay";
 
-const isPicker = location.hash === "#picker";
+const route = location.hash.split("?")[0];
 
-createRoot(document.getElementById("root")!).render(<StrictMode>{isPicker ? <Picker /> : <App />}</StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode>{route === "#picker" ? <Picker /> : route === "#overlay" ? <Overlay /> : <App />}</StrictMode>);

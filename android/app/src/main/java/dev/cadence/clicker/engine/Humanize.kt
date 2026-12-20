@@ -13,26 +13,22 @@ import kotlin.random.Random
 /** Pure timing / position math. Kept free of Android types so it can be unit tested. */
 object Humanize {
     const val MIN_INTERVAL_MS = 10L
-    const val INTERVAL_SPREAD = 0.4      // ±40 % of the interval at 100 % humanize
-    const val POSITION_RADIUS_PX = 12f   // up to 12 px at 100 % humanize
+    const val MAX_TIMING_PCT = 50
+    const val MAX_DRIFT_PX = 20
 
-    private fun level(humanize: Int) = humanize.coerceIn(0, 100) / 100.0
+    /** Max deviation in ms either side of [baseMs] for a timing variation of [timingPct] %. */
+    fun intervalSpreadMs(baseMs: Long, timingPct: Int): Long =
+        (baseMs * timingPct.coerceIn(0, MAX_TIMING_PCT) / 100.0).roundToLong()
 
-    /** Max deviation in ms either side of [baseMs]. */
-    fun intervalSpreadMs(baseMs: Long, humanize: Int): Long =
-        (INTERVAL_SPREAD * level(humanize) * baseMs).roundToLong()
-
-    fun positionRadiusPx(humanize: Int): Float = (POSITION_RADIUS_PX * level(humanize)).toFloat()
-
-    fun interval(baseMs: Long, humanize: Int, random: Random = Random): Long {
-        val spread = intervalSpreadMs(baseMs, humanize)
+    fun interval(baseMs: Long, timingPct: Int, random: Random = Random): Long {
+        val spread = intervalSpreadMs(baseMs, timingPct)
         val offset = if (spread == 0L) 0L else random.nextLong(-spread, spread + 1)
         return max(MIN_INTERVAL_MS, baseMs + offset)
     }
 
-    /** Uniformly random point inside a disc around (x, y). */
-    fun point(x: Float, y: Float, humanize: Int, random: Random = Random): Pair<Float, Float> {
-        val radius = positionRadiusPx(humanize)
+    /** Uniformly random point inside a disc of radius [driftPx] around (x, y). */
+    fun point(x: Float, y: Float, driftPx: Int, random: Random = Random): Pair<Float, Float> {
+        val radius = driftPx.coerceIn(0, MAX_DRIFT_PX).toFloat()
         if (radius <= 0f) return x to y
         val angle = random.nextDouble(0.0, 2 * PI)
         val r = radius * sqrt(random.nextDouble())

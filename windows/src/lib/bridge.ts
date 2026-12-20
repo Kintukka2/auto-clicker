@@ -1,6 +1,6 @@
 // Talks to the Rust engine inside Tauri. In a plain browser (design work, screenshots)
 // a small simulator stands in, so the whole UI can be exercised without Windows.
-import type { Hotkeys, Picked, Recorded, RunConfig, StatePayload, TickPayload, WindowInfo } from "./types";
+import type { Hotkeys, Picked, RecordMode, Recorded, RunConfig, StatePayload, Step, TickPayload, WindowInfo } from "./types";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -11,7 +11,8 @@ type Events = {
   "cadence://picked": Picked;
   "cadence://recorded": Recorded;
   "cadence://record-progress": number;
-  "cadence://hotkey": "toggle" | "record";
+  "cadence://hotkey": "toggle" | "record-ask";
+  "cadence://overlay": string;
 };
 
 // ---- simulator -------------------------------------------------------------------------
@@ -25,6 +26,7 @@ const sim = {
   running: false,
   config: null as RunConfig | null,
   recStart: 0,
+  recMode: { kind: "replace" } as RecordMode,
   stop(reason: StatePayload["reason"] = "stopped") {
     clearTimeout(sim.timer as number);
     if (!sim.running) return;
@@ -71,8 +73,7 @@ const sim = {
       emit("cadence://tick", { clicks, cycles, elapsedMs: elapsed, cps: Math.round(cps * 10) / 10, step });
       const s = seq ? cfg.steps[step ?? 0] : null;
       const base = s ? ("delayMs" in s ? s.delayMs : s.kind === "wait" ? s.ms : 100) : cfg.intervalMs;
-      const h = cfg.humanize;
-      const jitter = base * 0.4 * h * (Math.random() + Math.random() - 1);
+      const jitter = base * cfg.timingJitter * (Math.random() + Math.random() - 1);
       sim.timer = setTimeout(loop, Math.max(4, base + jitter));
     };
     loop();
@@ -90,10 +91,12 @@ export const api = {
     if (inTauri) return tauriInvoke<void>("set_config", { config });
     sim.config = config;
   },
-  async start(config: RunConfig) {
-    if (inTauri) return tauriInvoke<void>("start", { config });
+  /** Start or stop: the same code path as the hotkey, with the on-screen config. */
+  async toggleRun(config: RunConfig) {
+    if (inTauri) return tauriInvoke<void>("toggle_run", { config });
     sim.config = config;
-    sim.start(config);
+    if (sim.running) sim.stop();
+    else sim.start(config);
   },
   async stop() {
     if (inTauri) return tauriInvoke<void>("stop");
@@ -102,8 +105,8 @@ export const api = {
   async listWindows(): Promise<WindowInfo[]> {
     if (inTauri) return tauriInvoke<WindowInfo[]>("list_windows");
     return [
-      { title: "Untitled - Notepad", rect: { left: 320, top: 180, right: 1220, bottom: 820 } },
-      { title: "Cookie Clicker - Google Chrome", rect: { left: 0, top: 0, right: 1920, bottom: 1040 } },
+      { title: "Untitled - Notepad", rect: { left: 320, top: 180, right: 1220, bottom: 820 }, process: "notepad.exe" },
+      { title: "Cookie Clicker - Google Chrome", rect: { left: 0, top: 0, right: 1920, bottom: 1040 }, process: "chrome.exe" },
     ];
   },
   async cursorPos(): Promise<[number, number]> {
@@ -118,7 +121,7 @@ export const api = {
         emit("cadence://picked", {
           x: 960 + Math.round(Math.random() * 400),
           y: 420 + Math.round(Math.random() * 200),
-          window: { title: "Untitled - Notepad", rect: { left: 320, top: 180, right: 1220, bottom: 820 } },
+          window: { title: "Untitled - Notepad", rect: { left: 320, top: 180, right: 1220, bottom: 820 }, process: "notepad.exe" },
         }),
       500,
     );
@@ -126,8 +129,10 @@ export const api = {
   async pickerDone(cancelled: boolean) {
     if (inTauri) return tauriInvoke<void>("picker_done", { cancelled });
   },
-  async startRecording() {
-    if (inTauri) return tauriInvoke<void>("start_recording");
+  async startRecording(mode: RecordMode, config: RunConfig) {
+    if (inTauri) return tauriInvoke<void>("start_recording", { mode, config });
+    sim.config = config;
+    sim.recMode = mode;
     sim.recStart = performance.now();
     emit("cadence://state", { state: "recording", remainingMs: 0, reason: null, message: null });
     const prog = () => {
@@ -139,17 +144,25 @@ export const api = {
   },
   async stopRecording() {
     if (inTauri) return tauriInvoke<void>("stop_recording");
+    if (!sim.recStart) return;
     sim.recStart = 0;
-    emit("cadence://recorded", {
-      steps: [
-        { kind: "click", x: 420, y: 310, button: "left", count: 2, holdMs: 0, delayMs: 640 },
-        { kind: "click", x: 760, y: 512, button: "left", count: 1, holdMs: 0, delayMs: 560 },
-        { kind: "key", combo: "Ctrl+C", delayMs: 700 },
-        { kind: "click", x: 980, y: 240, button: "right", count: 1, holdMs: 500, delayMs: 300 },
-      ],
-      anchor: { title: "Untitled - Notepad", left: 320, top: 180 },
-    });
+    const fresh: Step[] = [
+      { kind: "click", x: 420, y: 310, button: "left", count: 2, holdMs: 0, delayMs: 640 },
+      { kind: "text", text: "charm city", delayMs: 560 },
+      { kind: "key", combo: "Enter", delayMs: 700 },
+      { kind: "click", x: 980, y: 240, button: "right", count: 1, holdMs: 500, delayMs: 300 },
+    ];
+    const old = sim.config?.steps ?? [];
+    const mode = sim.recMode;
+    let steps = fresh;
+    if (mode.kind === "append" && old.length) steps = [...old, ...fresh];
+    if (mode.kind === "insert" && old.length) steps = [...old.slice(0, mode.index), ...fresh, ...old.slice(mode.index)];
+    const anchor = (mode.kind !== "replace" && sim.config?.anchor) || { title: "Untitled - Notepad", left: 320, top: 180, process: "notepad.exe" };
+    emit("cadence://recorded", { steps, anchor, mode, added: fresh.length });
     emit("cadence://state", { state: "idle", remainingMs: 0, reason: "recorded", message: null });
+  },
+  async setOverlayEnabled(enabled: boolean) {
+    if (inTauri) return tauriInvoke<void>("set_overlay_enabled", { enabled });
   },
   async setHotkeys(hotkeys: Hotkeys) {
     if (inTauri) return tauriInvoke<void>("set_hotkeys", { hotkeys });

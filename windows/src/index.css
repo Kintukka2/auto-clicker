@@ -183,3 +183,13 @@ input[type="number"] {
 [cmdk-input]:focus-visible {
   outline: none;
 }
+
+@keyframes fadein {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes overlay-breathe {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}

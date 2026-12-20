@@ -4,13 +4,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { Maximize2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
 import { toast, Toaster } from "sonner";
-import { applyPick, applyRecording, toggle } from "./lib/actions";
+import { applyPick, applyRecording, beginRecord, pushConfig, toggle } from "./lib/actions";
 import { api, appWindow, inTauri, on } from "./lib/bridge";
 import { fmtCount, fmtCps, fmtElapsed } from "./lib/format";
 import { play } from "./lib/sound";
-import { buildConfig, isLive, uid, useStore } from "./lib/store";
+import { isLive, useStore } from "./lib/store";
 import { Core } from "./components/Core";
 import { Palette } from "./components/Palette";
+import { RecordAskDialog } from "./components/Dialogs";
 import { Readout } from "./components/Readout";
 import { Mark, Rail, TitleBar } from "./components/Shell";
 import { Kbd } from "./components/ui";
@@ -74,9 +75,12 @@ function useEngineEvents() {
         }
       }),
       on("cadence://tick", (t) => useStore.getState().set({ tick: t })),
-      on("cadence://picked", applyPick),
+      on("cadence://picked", (p) => applyPick(p)),
       on("cadence://record-progress", (n) => useStore.getState().set({ recordCount: n })),
-      on("cadence://recorded", (r) => applyRecording(r.steps.map((s) => ({ ...s, id: uid() })), r.anchor)),
+      on("cadence://recorded", (r) => applyRecording(r)),
+      on("cadence://hotkey", (k) => {
+        if (k === "record-ask") beginRecord();
+      }),
     ];
     return () => {
       offs.forEach((p) => p.then((off) => off()));
@@ -87,25 +91,33 @@ function useEngineEvents() {
 function useSync() {
   // Keep the engine's copy of the config fresh so the global hotkey runs what you see.
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const push = () => {
-      clearTimeout(t);
-      t = setTimeout(() => api.setConfig(buildConfig(useStore.getState())).catch(() => {}), 120);
-    };
-    push();
+    // Pushed immediately (no timer): timers stall while the window is minimized, which
+    // left the engine holding an old sequence after a recording.
+    void pushConfig();
     const unsub = useStore.subscribe((s, p) => {
-      if (s.clicker !== p.clicker || s.sequence !== p.sequence || s.mode !== p.mode || s.humanize !== p.humanize || s.countdownMs !== p.countdownMs || s.settings.failsafe !== p.settings.failsafe) push();
+      if (
+        s.clicker !== p.clicker ||
+        s.sequence !== p.sequence ||
+        s.mode !== p.mode ||
+        s.timing !== p.timing ||
+        s.drift !== p.drift ||
+        s.countdownMs !== p.countdownMs ||
+        s.settings.failsafe !== p.settings.failsafe
+      )
+        void pushConfig();
     });
-    return () => {
-      unsub();
-      clearTimeout(t);
-    };
+    return unsub;
   }, []);
 
   const hotkeys = useStore((s) => s.settings.hotkeys);
   useEffect(() => {
     api.setHotkeys(hotkeys).catch((e) => toast.error(String(e)));
   }, [hotkeys]);
+
+  const overlay = useStore((s) => s.settings.overlay !== false);
+  useEffect(() => {
+    api.setOverlayEnabled(overlay).catch(() => {});
+  }, [overlay]);
 
   const pinned = useStore((s) => s.settings.alwaysOnTop);
   const mini = useStore((s) => s.mini);
@@ -183,6 +195,7 @@ export default function App() {
           </>
         )}
         <Palette onMini={() => setMini(true)} />
+        <RecordAskDialog />
         <Toaster
           position="bottom-center"
           offset={20}

@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import dev.cadence.clicker.data.AppSettings
 import dev.cadence.clicker.data.ConfigRepository
 import dev.cadence.clicker.data.LiveState
 import dev.cadence.clicker.engine.Engine
@@ -18,6 +19,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -29,6 +32,7 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var engine: Engine
     private lateinit var overlay: OverlayController
+    private lateinit var glow: ScreenGlow
     private val config by lazy { ConfigRepository.get(this) }
 
     override fun onServiceConnected() {
@@ -37,6 +41,13 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
         engine = Engine(this, scope, LiveState.status, LiveState.stats)
         overlay = OverlayController(this, scope, config, onToggle = { toggleRun() }, onClose = { hideOverlay() })
         LiveState.status.value = RunStatus.Ready
+        glow = ScreenGlow(this)
+        // Edge glow while a run (or its countdown) is active, if the setting is on.
+        scope.launch {
+            LiveState.status.combine(AppSettings.get(this@ClickerAccessibilityService).screenGlow) { status, on ->
+                on && (status == RunStatus.Running || status is RunStatus.Countdown)
+            }.collect { show -> if (show) glow.show() else glow.hide() }
+        }
     }
 
     fun showOverlay() = overlay.show()
@@ -46,6 +57,10 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
         overlay.hide()
     }
 
+    /**
+     * Start or stop. Reads the config at the moment of the press, so a run always uses the
+     * targets and settings currently on screen, never a copy cached earlier.
+     */
     fun toggleRun() {
         if (engine.isActive) {
             engine.stop()
@@ -109,6 +124,7 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
     override fun onDestroy() {
         if (::engine.isInitialized) engine.stop()
         if (::overlay.isInitialized) overlay.hide()
+        if (::glow.isInitialized) glow.hide()
         scope.cancel()
         instance = null
         LiveState.status.value = RunStatus.Off

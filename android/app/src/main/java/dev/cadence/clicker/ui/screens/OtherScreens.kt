@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,11 @@ fun presetSummary(p: Preset): String {
         StopKind.AfterCycles -> "${c.stopCycles} ${if (c.mode == Mode.Single) "taps" else "cycles"}"
         StopKind.AfterSeconds -> formatSeconds(c.stopSeconds)
     }
-    val human = if (c.humanize > 0) " · humanize ${c.humanize}%" else ""
+    val feel = listOfNotNull(
+        if (c.timingPct > 0) "±${c.timingPct}% timing" else null,
+        if (c.driftPx > 0) "${c.driftPx} px drift" else null,
+    ).joinToString(" · ")
+    val human = if (feel.isEmpty()) "" else " · $feel"
     return "$what · $stop$human"
 }
 
@@ -165,6 +170,8 @@ fun SetupContent(
     onOpenBattery: () -> Unit,
     onOpenAppInfo: () -> Unit,
     modifier: Modifier = Modifier,
+    screenGlow: Boolean = true,
+    onScreenGlow: (Boolean) -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         ScreenHeader("Setup", "Two switches, once. Cadence asks for nothing else.")
@@ -215,7 +222,43 @@ fun SetupContent(
                 HowRow(Glyph.Close, "Close the bar to end the run and hide the targets.")
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column {
+                SectionLabel("Preferences")
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Switch) { onScreenGlow(!screenGlow) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Screen glow while running", style = T.Emphasis)
+                        Spacer(Modifier.height(2.dp))
+                        Text("A faint orange edge around the screen so you can tell a run is going. Taps pass straight through it.", style = T.BodyMuted)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    CadenceSwitch(screenGlow)
+                }
+            }
+        }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CadenceSwitch(on: Boolean) {
+    val track by androidx.compose.animation.animateColorAsState(if (on) C.Violet500.copy(alpha = 0.45f) else C.Surface2, label = "track")
+    val offset by androidx.compose.animation.core.animateDpAsState(if (on) 20.dp else 2.dp, label = "thumb")
+    Box(
+        Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(50)).background(track)
+            .border(1.dp, if (on) C.Violet500.copy(alpha = 0.6f) else C.Hairline, RoundedCornerShape(50)),
+    ) {
+        Box(
+            Modifier.padding(start = offset, top = 3.dp).size(20.dp).clip(CircleShape)
+                .background(if (on) C.Text else C.TextMuted),
+        )
     }
 }
 

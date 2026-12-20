@@ -55,6 +55,9 @@ pub struct Anchor {
     pub title: String,
     pub left: i32,
     pub top: i32,
+    /// Program that owns the window (e.g. "chrome.exe"), used when the title changes.
+    #[serde(default)]
+    pub process: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,14 +69,21 @@ pub struct RunConfig {
     pub click_type: ClickType,
     pub hold_ms: u32,
     pub target: Target,
-    /// 0.0 – 1.0
-    pub humanize: f64,
+    /// Timing variation as a fraction of each delay: 0.2 = up to ±20 %.
+    #[serde(default)]
+    pub timing_jitter: f64,
+    /// Position drift radius in pixels.
+    #[serde(default)]
+    pub drift_px: f64,
     pub stop: StopRule,
     pub countdown_ms: u64,
     #[serde(default)]
     pub steps: Vec<Step>,
     #[serde(default)]
     pub anchor: Option<Anchor>,
+    /// Shift points by how far the anchor window has moved.
+    #[serde(default)]
+    pub use_anchor: bool,
     #[serde(default = "yes")]
     pub failsafe: bool,
 }
@@ -112,27 +122,42 @@ pub struct Engine {
 
 // ---- pure helpers (unit-tested) -------------------------------------------------------
 
-/// Interval with humanize jitter: ±40 % at full humanize, triangular distribution so most
+/// Delay with timing variation: up to ±`jitter` × delay, triangular distribution so most
 /// delays land near the target.
-pub fn jittered_interval(base_ms: f64, humanize: f64, rng: &mut impl Rng) -> f64 {
-    let h = humanize.clamp(0.0, 1.0);
-    if h == 0.0 {
+pub fn jittered_interval(base_ms: f64, jitter: f64, rng: &mut impl Rng) -> f64 {
+    let j = jitter.clamp(0.0, 0.9);
+    if j == 0.0 || base_ms <= 0.0 {
         return base_ms.max(1.0);
     }
-    let spread = base_ms * 0.4 * h;
+    let spread = base_ms * j;
     let r = (rng.gen::<f64>() + rng.gen::<f64>()) - 1.0; // triangular in [-1, 1]
     (base_ms + r * spread).max(1.0)
 }
 
-/// Random offset inside a circle of radius `6 px · humanize`.
-pub fn jittered_point(x: i32, y: i32, humanize: f64, rng: &mut impl Rng) -> (i32, i32) {
-    let radius = 6.0 * humanize.clamp(0.0, 1.0);
+/// Random offset inside a circle of radius `drift_px`.
+pub fn jittered_point(x: i32, y: i32, drift_px: f64, rng: &mut impl Rng) -> (i32, i32) {
+    let radius = drift_px.clamp(0.0, 200.0);
     if radius < 0.5 {
         return (x, y);
     }
     let a = rng.gen::<f64>() * std::f64::consts::TAU;
     let d = rng.gen::<f64>().sqrt() * radius;
     (x + (a.cos() * d).round() as i32, y + (a.sin() * d).round() as i32)
+}
+
+/// The failsafe corner is the top-left pixel area of the main display: (0, 0) to (1, 1).
+/// Screens to the left of or above the main one have negative coordinates and must not
+/// count as the corner, and a spot Cadence just moved to is never the user's signal.
+pub fn in_failsafe_corner(cursor: (i32, i32), placed: Option<(i32, i32)>) -> bool {
+    let (x, y) = cursor;
+    let in_corner = (0..=1).contains(&x) && (0..=1).contains(&y);
+    if !in_corner {
+        return false;
+    }
+    match placed {
+        Some((px, py)) => (px - x).abs() > 1 || (py - y).abs() > 1,
+        None => true,
+    }
 }
 
 pub fn should_stop(rule: &StopRule, count: u64, elapsed: Duration) -> bool {
@@ -165,6 +190,9 @@ struct Ctx {
     last_tick: Instant,
     step: Option<usize>,
     offset: (i32, i32),
+    /// Where Cadence itself last put the cursor. The failsafe ignores this spot, so a step
+    /// that targets the corner never stops its own run.
+    placed: Option<(i32, i32)>,
 }
 
 enum Exit {
@@ -180,11 +208,12 @@ impl Ctx {
     }
 
     fn failsafe_hit(&self) -> bool {
-        if !self.cfg.failsafe {
-            return false;
-        }
-        let (x, y) = platform::cursor_pos();
-        x <= 1 && y <= 1
+        self.cfg.failsafe && in_failsafe_corner(platform::cursor_pos(), self.placed)
+    }
+
+    fn move_to(&mut self, x: i32, y: i32) {
+        platform::move_to(x, y);
+        self.placed = Some((x, y));
     }
 
     /// Sleep until `deadline`, staying responsive to stop and failsafe. Sleeps coarsely,
@@ -292,11 +321,11 @@ impl Ctx {
                 return Err(Exit::Done);
             }
             if let Target::Point { x, y } = self.cfg.target {
-                let (jx, jy) = jittered_point(x, y, self.cfg.humanize, &mut rng);
-                platform::move_to(jx, jy);
+                let (jx, jy) = jittered_point(x, y, self.cfg.drift_px, &mut rng);
+                self.move_to(jx, jy);
             }
             self.press(self.cfg.button, self.cfg.click_type, self.cfg.hold_ms)?;
-            let gap = jittered_interval(self.cfg.interval_ms, self.cfg.humanize, &mut rng);
+            let gap = jittered_interval(self.cfg.interval_ms, self.cfg.timing_jitter, &mut rng);
             next += Duration::from_micros((gap * 1000.0) as u64);
             // If we fell behind (e.g. long hold), don't burst to catch up.
             let now = Instant::now();
@@ -311,11 +340,8 @@ impl Ctx {
         if self.cfg.steps.is_empty() {
             return Err(Exit::Error("The sequence has no steps.".into()));
         }
-        if let Some(anchor) = self.cfg.anchor.clone() {
-            let found = platform::list_windows()
-                .into_iter()
-                .find(|w| w.title == anchor.title)
-                .or_else(|| platform::list_windows().into_iter().find(|w| w.title.contains(&anchor.title)));
+        if let (true, Some(anchor)) = (self.cfg.use_anchor, self.cfg.anchor.clone()) {
+            let found = platform::find_window(&platform::list_windows(), &anchor.title, &anchor.process);
             match found {
                 Some(w) => self.offset = (w.rect.left - anchor.left, w.rect.top - anchor.top),
                 None => return Err(Exit::Error(format!("Window not found: {}", anchor.title))),
@@ -331,8 +357,8 @@ impl Ctx {
                 self.step = Some(i);
                 match step {
                     Step::Click { x, y, button, count, hold_ms, delay_ms } => {
-                        let (jx, jy) = jittered_point(x + self.offset.0, y + self.offset.1, self.cfg.humanize, &mut rng);
-                        platform::move_to(jx, jy);
+                        let (jx, jy) = jittered_point(x + self.offset.0, y + self.offset.1, self.cfg.drift_px, &mut rng);
+                        self.move_to(jx, jy);
                         std::thread::sleep(Duration::from_millis(8));
                         if *hold_ms > 0 {
                             self.press(*button, ClickType::Hold, *hold_ms)?;
@@ -341,19 +367,19 @@ impl Ctx {
                         } else {
                             self.press(*button, ClickType::Single, 0)?;
                         }
-                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.humanize, &mut rng))?;
+                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.timing_jitter, &mut rng))?;
                     }
                     Step::Wait { ms } => {
-                        self.wait_ms(jittered_interval(*ms as f64, self.cfg.humanize, &mut rng))?;
+                        self.wait_ms(jittered_interval(*ms as f64, self.cfg.timing_jitter, &mut rng))?;
                     }
                     Step::Key { combo, delay_ms } => {
                         let vks = parse_combo(combo).map_err(Exit::Error)?;
                         platform::key_combo(&vks);
-                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.humanize, &mut rng))?;
+                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.timing_jitter, &mut rng))?;
                     }
                     Step::Text { text, delay_ms } => {
                         platform::type_text(text);
-                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.humanize, &mut rng))?;
+                        self.wait_ms(jittered_interval(*delay_ms as f64, self.cfg.timing_jitter, &mut rng))?;
                     }
                 }
             }
@@ -427,6 +453,7 @@ fn run(app: AppHandle, stop: Arc<AtomicBool>, cfg: RunConfig) -> Exit {
         last_tick: now,
         step: None,
         offset: (0, 0),
+        placed: None,
     };
     let result = match ctx.cfg.mode {
         Mode::Clicker => ctx.run_clicker(),
@@ -449,6 +476,7 @@ mod tests {
     fn interval_without_humanize_is_exact() {
         let mut r = rand::rngs::StdRng::seed_from_u64(1);
         assert_eq!(jittered_interval(100.0, 0.0, &mut r), 100.0);
+        assert_eq!(jittered_point(10, 20, 0.0, &mut r), (10, 20));
     }
 
     #[test]
@@ -456,7 +484,7 @@ mod tests {
         let mut r = rand::rngs::StdRng::seed_from_u64(7);
         let mut sum = 0.0;
         for _ in 0..10_000 {
-            let v = jittered_interval(100.0, 1.0, &mut r);
+            let v = jittered_interval(100.0, 0.4, &mut r);
             assert!((60.0..=140.0).contains(&v), "{v}");
             sum += v;
         }
@@ -468,11 +496,24 @@ mod tests {
     fn point_jitter_within_radius() {
         let mut r = rand::rngs::StdRng::seed_from_u64(3);
         for _ in 0..5_000 {
-            let (x, y) = jittered_point(500, 500, 1.0, &mut r);
+            let (x, y) = jittered_point(500, 500, 6.0, &mut r);
             let d = (((x - 500).pow(2) + (y - 500).pow(2)) as f64).sqrt();
             assert!(d <= 7.0, "{d}");
         }
         assert_eq!(jittered_point(10, 20, 0.0, &mut r), (10, 20));
+    }
+
+    #[test]
+    fn failsafe_only_fires_in_the_main_screen_corner() {
+        // Monitors left of / above the main one have negative coordinates: not the corner.
+        assert!(!in_failsafe_corner((-1609, -314), None));
+        assert!(!in_failsafe_corner((-5, 0), None));
+        assert!(!in_failsafe_corner((0, -3), None));
+        assert!(in_failsafe_corner((0, 0), None));
+        assert!(in_failsafe_corner((1, 1), Some((-1609, -314))));
+        // Cadence moved there itself for a step: ignore.
+        assert!(!in_failsafe_corner((0, 0), Some((0, 0))));
+        assert!(!in_failsafe_corner((300, 2), None));
     }
 
     #[test]
@@ -495,12 +536,15 @@ mod tests {
     #[test]
     fn config_json_shape() {
         let json = r#"{"mode":"sequence","intervalMs":100,"button":"left","clickType":"single","holdMs":0,
-          "target":{"kind":"point","x":5,"y":6},"humanize":0.3,"stop":{"kind":"count","n":3},"countdownMs":0,
+          "target":{"kind":"point","x":5,"y":6},"timingJitter":0.3,"driftPx":4,"useAnchor":true,"stop":{"kind":"count","n":3},"countdownMs":0,
           "steps":[{"kind":"click","x":1,"y":2,"button":"right","count":2,"holdMs":0,"delayMs":50},
                    {"kind":"wait","ms":20},{"kind":"key","combo":"Ctrl+V","delayMs":0},{"kind":"text","text":"hi","delayMs":0}],
           "anchor":{"title":"Notepad","left":10,"top":20}}"#;
         let cfg: RunConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.steps.len(), 4);
         assert!(cfg.failsafe);
+        assert!(cfg.use_anchor);
+        assert_eq!(cfg.drift_px, 4.0);
+        assert_eq!(cfg.anchor.unwrap().process, "");
     }
 }
