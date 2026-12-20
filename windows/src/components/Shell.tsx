@@ -31,7 +31,7 @@ export function TitleBar({ onMini }: { onMini: () => void }) {
       <div data-tauri-drag-region className="flex items-center gap-2">
         <Mark className="size-[18px]" />
         <span data-tauri-drag-region className="text-[14px] font-semibold tracking-tight">Cadence</span>
-        <span data-tauri-drag-region className="num text-[11px] text-faint">1.0</span>
+        <span data-tauri-drag-region className="num text-[11px] text-faint">1.1</span>
       </div>
       <div data-tauri-drag-region className="absolute left-1/2 -translate-x-1/2">
         <StatusPill />

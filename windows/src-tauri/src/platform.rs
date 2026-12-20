@@ -23,6 +23,8 @@ pub struct Rect {
 pub struct WindowInfo {
     pub title: String,
     pub rect: Rect,
+    /// Executable file name, e.g. "chrome.exe". Empty if unknown.
+    pub process: String,
 }
 
 #[cfg(windows)]
@@ -114,6 +116,35 @@ mod imp {
         }
     }
 
+    fn process_of(hwnd: HWND) -> String {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+        unsafe {
+            let mut pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 {
+                return String::new();
+            }
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return String::new();
+            }
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
+            CloseHandle(h);
+            if ok == 0 {
+                return String::new();
+            }
+            let full = String::from_utf16_lossy(&buf[..len as usize]);
+            full.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+        }
+    }
+
+    fn info_of(hwnd: HWND) -> WindowInfo {
+        WindowInfo { title: title_of(hwnd), rect: rect_of(hwnd), process: process_of(hwnd) }
+    }
+
     fn rect_of(hwnd: HWND) -> Rect {
         let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
         unsafe { GetWindowRect(hwnd, &mut r) };
@@ -124,10 +155,10 @@ mod imp {
         let out = &mut *(lparam as *mut Vec<WindowInfo>);
         if IsWindowVisible(hwnd) != 0 && IsIconic(hwnd) == 0 {
             let title = title_of(hwnd);
-            if !title.trim().is_empty() {
+            if !title.trim().is_empty() && title != "Program Manager" {
                 let rect = rect_of(hwnd);
                 if rect.right - rect.left > 40 && rect.bottom - rect.top > 40 {
-                    out.push(WindowInfo { title, rect });
+                    out.push(WindowInfo { title, rect, process: process_of(hwnd) });
                 }
             }
         }
@@ -148,7 +179,7 @@ mod imp {
             }
             let root = GetAncestor(h, GA_ROOT);
             let root = if root.is_null() { h } else { root };
-            Some(WindowInfo { title: title_of(root), rect: rect_of(root) })
+            Some(info_of(root))
         }
     }
 }
@@ -173,7 +204,7 @@ mod imp {
     pub fn key_combo(_vks: &[u16]) {}
     pub fn type_text(_t: &str) {}
     pub fn list_windows() -> Vec<WindowInfo> {
-        vec![WindowInfo { title: "Simulated window".into(), rect: Rect { left: 100, top: 100, right: 900, bottom: 700 } }]
+        vec![WindowInfo { title: "Simulated window".into(), rect: Rect { left: 100, top: 100, right: 900, bottom: 700 }, process: "sim.exe".into() }]
     }
     pub fn window_at(_x: i32, _y: i32) -> Option<WindowInfo> {
         list_windows().into_iter().next()
@@ -181,6 +212,25 @@ mod imp {
 }
 
 pub use imp::*;
+
+/// Find the window a sequence is anchored to. Browser and editor titles change with the
+/// page or file, so fall back from exact title, to a partial title match, to the same
+/// program (topmost window first, since EnumWindows walks in z-order).
+pub fn find_window(windows: &[WindowInfo], title: &str, process: &str) -> Option<WindowInfo> {
+    if let Some(w) = windows.iter().find(|w| w.title == title) {
+        return Some(w.clone());
+    }
+    let t = title.trim();
+    if t.len() >= 4 {
+        if let Some(w) = windows.iter().find(|w| w.title.len() >= 4 && (w.title.contains(t) || t.contains(w.title.as_str()))) {
+            return Some(w.clone());
+        }
+    }
+    if !process.is_empty() {
+        return windows.iter().find(|w| w.process.eq_ignore_ascii_case(process)).cloned();
+    }
+    None
+}
 
 /// Map a key name ("Enter", "A", "F5", "Ctrl") to a Windows virtual-key code.
 pub fn vk_from_name(name: &str) -> Option<u16> {
@@ -231,6 +281,7 @@ pub fn vk_from_name(name: &str) -> Option<u16> {
 }
 
 /// Inverse of [`vk_from_name`], used when recording keys.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn name_from_vk(vk: u16) -> String {
     match vk {
         0x11 | 0xA2 | 0xA3 => "Ctrl".into(),
@@ -264,6 +315,19 @@ pub fn name_from_vk(vk: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn win(title: &str, process: &str, left: i32) -> WindowInfo {
+        WindowInfo { title: title.into(), rect: Rect { left, top: 0, right: left + 500, bottom: 500 }, process: process.into() }
+    }
+
+    #[test]
+    fn finds_window_by_title_then_program() {
+        let ws = vec![win("Claude", "claude.exe", 0), win("FHC 27 PTCs: every challenge - Chrome", "chrome.exe", -1928)];
+        assert_eq!(find_window(&ws, "Claude", "").unwrap().process, "claude.exe");
+        // Title changed with the page, same browser: still found.
+        assert_eq!(find_window(&ws, "FHC 27 PTC Solver: see what a challenge needs", "chrome.exe").unwrap().rect.left, -1928);
+        assert!(find_window(&ws, "Nothing like it", "").is_none());
+    }
     #[test]
     fn key_names_round_trip() {
         for name in ["Enter", "A", "7", "F6", "F12", "Ctrl", "Shift", "Space", "Esc"] {

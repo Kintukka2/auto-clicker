@@ -172,23 +172,34 @@ export function StopPanel({ stop, onChange, countLabel }: { stop: StopRule; onCh
 }
 
 export function FeelPanel() {
-  const humanize = useStore((s) => s.humanize);
+  const timing = useStore((s) => s.timing);
+  const drift = useStore((s) => s.drift);
   const countdownMs = useStore((s) => s.countdownMs);
   const setAll = useStore((s) => s.set);
-  const pct = Math.round(humanize * 100);
+  const pct = Math.round(timing * 100);
   return (
-    <Panel title="Feel">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="label">Humanize</span>
-          <span className="num text-[13px] text-violet-300">{pct}%</span>
+    <Panel title="Feel" hint="Make runs less mechanical">
+      <div className="grid grid-cols-2 gap-6">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="label">Timing variation</span>
+            <span className="num text-[13px] text-violet-300">{pct === 0 ? "Exact" : `±${pct}%`}</span>
+          </div>
+          <Slider label="Timing variation" value={timing} min={0} max={0.5} step={0.01} onChange={(v) => setAll({ timing: v })} />
+          <p className="text-[12px] text-muted">
+            {pct === 0 ? "Every delay is exactly as set." : `Each delay lands within ${pct}% either side of its value.`}
+          </p>
         </div>
-        <Slider label="Humanize" value={humanize} onChange={(v) => setAll({ humanize: v })} />
-        <p className="text-[12px] text-muted">
-          {pct === 0
-            ? "Exact timing and position, every time."
-            : `Timing varies up to ±${Math.round(pct * 0.4)}% and points drift up to ${(pct * 0.06).toFixed(1)} px.`}
-        </p>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="label">Position drift</span>
+            <span className="num text-[13px] text-violet-300">{drift === 0 ? "Exact" : `${drift} px`}</span>
+          </div>
+          <Slider label="Position drift" value={drift} min={0} max={20} step={1} onChange={(v) => setAll({ drift: v })} />
+          <p className="text-[12px] text-muted">
+            {drift === 0 ? "Every click hits the exact pixel." : `Clicks land up to ${drift} px from the point.`}
+          </p>
+        </div>
       </div>
       <div className="mt-4 flex items-center justify-between gap-4 border-t border-hairline pt-3">
         <div>

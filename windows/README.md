@@ -13,8 +13,8 @@ You can also download `cadence.exe` on its own and run it without installing. It
 | | |
 |---|---|
 | **F6** | Start or stop the clicker or sequence, from any app |
-| **F9** | Start recording. Press it again to stop, and the recording becomes a sequence |
-| **Top-left corner** | Move the mouse into the top-left corner of the main screen to stop right away |
+| **F9** | Start recording; press again to stop. If the sequence already has steps, Cadence asks where the new ones go |
+| **Top-left corner** | Move the mouse into the very top-left corner of your main display to stop right away. Other monitors, and spots Cadence clicks itself, don't trigger it |
 | **Ctrl K** | Command menu: run, record, pick a point, load a preset |
 | **Ctrl 1–4** | Switch between Clicker, Sequence, Presets and Settings |
 
@@ -25,13 +25,15 @@ You can change both hotkeys in Settings.
 - **Button and type:** left, right or middle button; single, double, or hold for a set time.
 - **Where:** wherever the cursor is, or a fixed point. Use **Pick on screen** and click the spot.
 - **Stop after:** never, after N clicks, or after a set time.
-- **Humanize:** one slider that varies the timing by up to ±40% and moves points by up to 6 px.
+- **Feel:** two separate sliders. **Timing variation** (exact to ±50%) and **Position drift** (exact to 20 px), so you can have exact clicks with loose timing, or the reverse.
 - **Start delay:** 3, 5 or 10 s to switch to the window you want to click in.
 
 ### Sequence
-- Record with **F9**, or add steps by hand: click, wait, key combo (`Ctrl+Shift+S`) or text.
+- **Header:** the sequence's name, a **Saved** menu (load, new, duplicate, delete), **Save** and **Save as**. An orange dot means unsaved changes. Loading another sequence over unsaved changes offers Undo.
+- **Recording into an existing sequence** asks where the new steps go: at the end, at the start, after step N, or as a new sequence. A new sequence is saved right away as `New-SequenceN` (one past the highest number saved), and the old one stays in the list.
+- Record with **F9**, or add steps by hand: click, wait, key combo (`Ctrl+Shift+S`) or text. Typed words are recorded as one Text step (`charm city`), not one step per key.
 - Every step can be edited. Drag steps to reorder them, and duplicate or delete them.
-- **Follow a window:** points are saved relative to a window. If the window moves, the sequence still clicks in the right place.
+- **Follow a window:** points are saved relative to a window. If the window moves, the sequence still clicks in the right place. Browser tab titles change, so if the exact title is gone Cadence falls back to a partial title match, then to the same program (e.g. `chrome.exe`).
 - While a sequence runs, the current step is highlighted.
 
 ### Everything else

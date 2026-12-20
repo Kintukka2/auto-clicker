@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bookmark, Circle, Crosshair, ListOrdered, Maximize2, MousePointerClick, Play, Save, Settings2, Square } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { pick, startRecording, toggle } from "../lib/actions";
+import { beginRecord, pick, toggle } from "../lib/actions";
 import { play } from "../lib/sound";
 import { isLive, useStore } from "../lib/store";
 import { summary } from "../pages/PresetsPage";
@@ -52,7 +52,7 @@ export function Palette({ onMini }: { onMini: () => void }) {
                   <Item icon={live ? <Square className="size-4" /> : <Play className="size-4" />} onSelect={run(toggle)} kbd={hk.toggle}>
                     {live ? "Stop" : "Start"}
                   </Item>
-                  <Item icon={<Circle className="size-4" />} onSelect={run(startRecording)} kbd={hk.record}>Record a sequence</Item>
+                  <Item icon={<Circle className="size-4" />} onSelect={run(beginRecord)} kbd={hk.record}>Record a sequence</Item>
                   <Item icon={<Crosshair className="size-4" />} onSelect={run(() => { useStore.getState().setPage("clicker"); pick({ kind: "clicker" }); })}>Pick a click point</Item>
                   <Item icon={<Save className="size-4" />} onSelect={run(() => { const p = useStore.getState().savePreset(useStore.getState().mode === "sequence" ? "Sequence" : "Clicker"); play("save"); toast.success(`Saved “${p.name}”.`); })}>Save as preset</Item>
                   <Item icon={<Maximize2 className="size-4" />} onSelect={run(onMini)}>Mini mode</Item>

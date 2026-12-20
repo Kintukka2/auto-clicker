@@ -5,13 +5,14 @@ import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
 import { AppWindow, Clock, Copy, Crosshair, GripVertical, Keyboard, MousePointerClick, Circle, Trash2, Type } from "lucide-react";
 import { useEffect, useState } from "react";
-import { pick, startRecording, stopRecording } from "../lib/actions";
+import { beginRecord, pick, stopRecording } from "../lib/actions";
 import { api } from "../lib/bridge";
 import { fmtMs } from "../lib/format";
 import { uid, useStore } from "../lib/store";
 import type { Button, EditorStep, WindowInfo } from "../lib/types";
 import { IconButton, Kbd, Panel, Switch } from "../components/ui";
 import { FeelPanel, StopPanel } from "./ClickerPage";
+import { SequenceHeader } from "../components/SequenceHeader";
 
 export function SequencePage() {
   const seq = useStore((s) => s.sequence);
@@ -35,12 +36,13 @@ export function SequencePage() {
 
   return (
     <div className="flex flex-col gap-3">
+      <SequenceHeader />
       <Panel
         title="Steps"
         hint={seq.steps.length ? `${seq.steps.length} steps · one loop ≈ ${fmtMs(total)}` : undefined}
         right={
           <button
-            onClick={recording ? stopRecording : startRecording}
+            onClick={recording ? stopRecording : beginRecord}
             className="flex h-8 cursor-pointer items-center gap-2 rounded-[9px] border border-danger/40 bg-danger/10 px-3 text-[12px] font-medium text-danger transition-colors duration-150 hover:bg-danger/20"
           >
             {recording ? <span className="size-2.5 rounded-[2px] bg-danger" /> : <Circle className="size-3 fill-danger" />}
@@ -278,12 +280,13 @@ function AnchorPanel() {
       right={<Switch label="Follow a window" checked={seq.useAnchor} onChange={(useAnchor) => { setSeq({ useAnchor }); if (useAnchor && !seq.anchor) setOpen(true); }} />}
     >
       <p className="text-[12px] text-muted">
-        Points move with the window, so the sequence still lands if the window is moved. Size and zoom must stay the same.
+        Points move with the window, so the sequence still lands if the window is moved. If the title changes (a browser tab, say), Cadence looks for the same program. Size and zoom must stay the same.
       </p>
       <div className="mt-3 flex items-center gap-2">
         <div className={clsx("flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border px-3", seq.useAnchor && seq.anchor ? "border-violet-500/40 bg-violet-500/10" : "border-hairline bg-surface-2/60")}>
           <AppWindow className="size-4 shrink-0 text-violet-300" />
           <span className="truncate text-[13px]">{seq.anchor?.title ?? "No window chosen"}</span>
+          {seq.anchor?.process && <span className="shrink-0 text-[11px] text-faint">{seq.anchor.process}</span>}
           {seq.anchor && <span className="num ml-auto shrink-0 text-[11px] text-faint">@ {seq.anchor.left}, {seq.anchor.top}</span>}
         </div>
         <button onClick={() => setOpen((o) => !o)} className="h-9 cursor-pointer rounded-[10px] border border-hairline px-3 text-[12px] text-muted transition-colors hover:border-hairline-strong hover:text-text">
@@ -297,11 +300,12 @@ function AnchorPanel() {
             {wins.map((w) => (
               <li key={w.title + w.rect.left}>
                 <button
-                  onClick={() => { setSeq({ anchor: { title: w.title, left: w.rect.left, top: w.rect.top }, useAnchor: true }); setOpen(false); }}
+                  onClick={() => { setSeq({ anchor: { title: w.title, left: w.rect.left, top: w.rect.top, process: w.process }, useAnchor: true }); setOpen(false); }}
                   className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-[12px] text-muted transition-colors hover:bg-white/[0.04] hover:text-text"
                 >
                   <AppWindow className="size-3.5 shrink-0" />
                   <span className="truncate">{w.title}</span>
+                  {w.process && <span className="shrink-0 text-[11px] text-faint">{w.process}</span>}
                   <span className="num ml-auto text-[11px] text-faint">{w.rect.right - w.rect.left}×{w.rect.bottom - w.rect.top}</span>
                 </button>
               </li>

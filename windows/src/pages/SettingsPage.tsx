@@ -68,7 +68,7 @@ export function SettingsPage() {
       </Panel>
 
       <Panel title="Safety">
-        <Row title="Corner stop" desc="Move the mouse into the top-left corner of the main screen to stop right away.">
+        <Row title="Corner stop" desc="Move the mouse into the very top-left corner of your main display to stop right away. Other monitors, and spots Cadence clicks itself, don't count.">
           <Switch label="Corner stop" checked={s.failsafe} onChange={(failsafe) => setSettings({ failsafe })} />
         </Row>
       </Panel>
@@ -98,7 +98,7 @@ export function SettingsPage() {
 
       <Panel title="About">
         <p className="text-[12px] text-muted">
-          Cadence 1.0 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
+          Cadence 1.1 · {inTauri ? "Windows" : "Browser preview (simulated clicks)"} · Settings and presets stay on this computer.
           Some games and anti-cheat systems block simulated input; use it where automation is allowed.
         </p>
       </Panel>

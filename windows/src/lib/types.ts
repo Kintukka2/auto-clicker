@@ -11,7 +11,7 @@ export type Step =
   | { kind: "key"; combo: string; delayMs: number }
   | { kind: "text"; text: string; delayMs: number };
 
-export type Anchor = { title: string; left: number; top: number };
+export type Anchor = { title: string; left: number; top: number; process?: string };
 
 export type RunConfig = {
   mode: Mode;
@@ -20,11 +20,15 @@ export type RunConfig = {
   clickType: ClickType;
   holdMs: number;
   target: Target;
-  humanize: number;
+  /** Timing variation as a fraction of each delay (0.2 = up to ±20%). */
+  timingJitter: number;
+  /** Position drift radius in px. */
+  driftPx: number;
   stop: StopRule;
   countdownMs: number;
   steps: Step[];
   anchor: Anchor | null;
+  useAnchor: boolean;
   failsafe: boolean;
 };
 
@@ -38,9 +42,11 @@ export type StatePayload = {
 };
 
 export type TickPayload = { clicks: number; cycles: number; elapsedMs: number; cps: number; step: number | null };
-export type WindowInfo = { title: string; rect: { left: number; top: number; right: number; bottom: number } };
+export type WindowInfo = { title: string; rect: { left: number; top: number; right: number; bottom: number }; process: string };
 export type Picked = { x: number; y: number; window: WindowInfo | null };
-export type Recorded = { steps: Step[]; anchor: Anchor | null };
+export type RecordMode = { kind: "replace" } | { kind: "append" } | { kind: "insert"; index: number };
+/** The whole sequence after the recording was merged in, plus how many steps it added. */
+export type Recorded = { steps: Step[]; anchor: Anchor | null; mode: RecordMode; added: number };
 export type Hotkeys = { toggle: string; record: string };
 
 /** A step in the editor carries a stable id for drag-and-drop. */
@@ -65,8 +71,24 @@ export type ClickerSettings = {
 };
 
 export type SequenceSettings = {
+  /** Name shown in the header. */
+  name: string;
+  /** Library entry this sequence was loaded from or saved to. */
+  savedId: string | null;
+  /** True when it differs from its saved copy (or was never saved). */
+  dirty: boolean;
   steps: EditorStep[];
   anchor: Anchor | null;
   useAnchor: boolean;
   stop: StopRule;
+};
+
+export type SavedSequence = {
+  id: string;
+  name: string;
+  steps: EditorStep[];
+  anchor: Anchor | null;
+  useAnchor: boolean;
+  stop: StopRule;
+  updatedAt: number;
 };

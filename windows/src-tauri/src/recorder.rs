@@ -3,7 +3,7 @@
 
 use crate::engine::{Anchor, Step};
 use crate::platform::{self, Button};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
 #[derive(Debug, Clone)]
@@ -14,9 +14,113 @@ pub enum RawEvent {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Recorded {
+    /// The whole sequence after the new steps were merged in.
     pub steps: Vec<Step>,
     pub anchor: Option<Anchor>,
+    pub mode: RecordMode,
+    /// How many steps the recording added.
+    pub added: usize,
+}
+
+/// Where a new recording goes in the current sequence.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum RecordMode {
+    /// Start a new sequence with just the recording.
+    #[default]
+    Replace,
+    /// Add after the last step.
+    Append,
+    /// Insert before step `index` (0 = at the start).
+    Insert { index: usize },
+}
+
+/// Merge freshly recorded steps into an existing sequence.
+///
+/// `shift` is how far the existing sequence's anchor window has moved since its points
+/// were captured; new (absolute) clicks are shifted back by it so every point in the
+/// merged sequence is in the same frame.
+pub fn merge(
+    existing: &[Step],
+    existing_anchor: Option<&Anchor>,
+    mut new_steps: Vec<Step>,
+    recorded_anchor: Option<Anchor>,
+    mode: RecordMode,
+    shift: (i32, i32),
+) -> (Vec<Step>, Option<Anchor>) {
+    if mode == RecordMode::Replace || existing.is_empty() {
+        return (new_steps, recorded_anchor);
+    }
+    if existing_anchor.is_some() && shift != (0, 0) {
+        for s in new_steps.iter_mut() {
+            if let Step::Click { x, y, .. } = s {
+                *x -= shift.0;
+                *y -= shift.1;
+            }
+        }
+    }
+    let anchor = existing_anchor.cloned().or(recorded_anchor);
+    let mut out = existing.to_vec();
+    match mode {
+        RecordMode::Append | RecordMode::Replace => out.extend(new_steps),
+        RecordMode::Insert { index } => {
+            let at = index.min(out.len());
+            out.splice(at..at, new_steps);
+        }
+    }
+    (out, anchor)
+}
+
+/// Character a plain key press types, if it is simple text (letters, digits, space).
+fn typed_char(combo: &str) -> Option<char> {
+    let (shift, key) = match combo.strip_prefix("Shift+") {
+        Some(k) => (true, k),
+        None => (false, combo),
+    };
+    if key == "Space" {
+        return Some(' ');
+    }
+    let mut chars = key.chars();
+    let c = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    if c.is_ascii_alphabetic() {
+        Some(if shift { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() })
+    } else if c.is_ascii_digit() && !shift {
+        Some(c)
+    } else {
+        None
+    }
+}
+
+/// Runs of typed letters become one Text step ("charm city" instead of ten key steps).
+/// A pause of 2 s or more between keys starts a new step.
+pub fn coalesce_typing(steps: Vec<Step>) -> Vec<Step> {
+    let mut out: Vec<Step> = Vec::with_capacity(steps.len());
+    let mut open = false; // last pushed step is a Text we may extend
+    for step in steps {
+        if let Step::Key { combo, delay_ms } = &step {
+            if let Some(c) = typed_char(combo) {
+                if open {
+                    if let Some(Step::Text { text, delay_ms: d }) = out.last_mut() {
+                        text.push(c);
+                        *d = *delay_ms;
+                        open = *delay_ms < 2000;
+                        continue;
+                    }
+                }
+                out.push(Step::Text { text: c.to_string(), delay_ms: *delay_ms });
+                open = *delay_ms < 2000;
+                continue;
+            }
+        }
+        open = false;
+        out.push(step);
+    }
+    out
 }
 
 /// Turn raw hook events into steps. Each step's delay is the gap before the next event,
@@ -86,7 +190,7 @@ pub fn anchor_for(events: &[RawEvent]) -> Option<Anchor> {
     events.iter().find_map(|e| match e {
         RawEvent::Down { x, y, .. } => platform::window_at(*x, *y)
             .filter(|w| !w.title.trim().is_empty())
-            .map(|w| Anchor { title: w.title, left: w.rect.left, top: w.rect.top }),
+            .map(|w| Anchor { title: w.title, left: w.rect.left, top: w.rect.top, process: w.process }),
         _ => None,
     })
 }
@@ -244,6 +348,52 @@ pub use imp::*;
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    fn click(x: i32) -> Step {
+        Step::Click { x, y: 0, button: Button::Left, count: 1, hold_ms: 0, delay_ms: 10 }
+    }
+    fn xs(steps: &[Step]) -> Vec<i32> {
+        steps.iter().map(|s| if let Step::Click { x, .. } = s { *x } else { -1 }).collect()
+    }
+
+    #[test]
+    fn merge_appends_inserts_and_replaces() {
+        let old = vec![click(1), click(2)];
+        let anchor = Anchor { title: "App".into(), left: 100, top: 0, process: String::new() };
+        let (m, a) = merge(&old, Some(&anchor), vec![click(500)], None, RecordMode::Append, (0, 0));
+        assert_eq!(xs(&m), vec![1, 2, 500]);
+        assert_eq!(a.unwrap().title, "App");
+        let (m, _) = merge(&old, None, vec![click(9)], None, RecordMode::Insert { index: 0 }, (0, 0));
+        assert_eq!(xs(&m), vec![9, 1, 2]);
+        let (m, _) = merge(&old, None, vec![click(9)], None, RecordMode::Insert { index: 1 }, (0, 0));
+        assert_eq!(xs(&m), vec![1, 9, 2]);
+        let (m, _) = merge(&old, None, vec![click(9)], None, RecordMode::Insert { index: 99 }, (0, 0));
+        assert_eq!(xs(&m), vec![1, 2, 9]);
+        let (m, _) = merge(&old, None, vec![click(9)], None, RecordMode::Replace, (0, 0));
+        assert_eq!(xs(&m), vec![9]);
+        // Anchor window moved 40 px right since the old points were taken.
+        let (m, _) = merge(&old, Some(&anchor), vec![click(540)], None, RecordMode::Append, (40, 0));
+        assert_eq!(xs(&m), vec![1, 2, 500]);
+    }
+
+    #[test]
+    fn typing_becomes_text() {
+        let k = |c: &str, d: u32| Step::Key { combo: c.into(), delay_ms: d };
+        let steps = vec![k("C", 90), k("H", 80), k("A", 100), k("R", 100), k("M", 120), k("Space", 90), k("Shift+C", 90), k("I", 3000), k("Enter", 50), k("T", 10)];
+        let out = coalesce_typing(steps);
+        assert_eq!(out.len(), 3);
+        match &out[0] {
+            Step::Text { text, delay_ms } => {
+                assert_eq!(text, "charm Ci");
+                assert_eq!(*delay_ms, 3000);
+            }
+            o => panic!("{o:?}"),
+        }
+        assert!(matches!(&out[1], Step::Key { combo, .. } if combo == "Enter"));
+        assert!(matches!(&out[2], Step::Text { text, .. } if text == "t"));
+        // Shortcuts stay as keys.
+        assert!(matches!(&coalesce_typing(vec![k("Ctrl+C", 0)])[0], Step::Key { .. }));
+    }
 
     #[test]
     fn builds_clicks_doubles_holds_and_keys() {
