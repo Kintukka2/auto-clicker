@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="service_label">Cadence</string>
+    <string name="service_description">Cadence taps the screen for you at the points and timing you set. It uses this permission to perform taps and swipes, show its floating controls, and stop when you press volume down. It does not read what is on your screen.</string>
+</resources>
