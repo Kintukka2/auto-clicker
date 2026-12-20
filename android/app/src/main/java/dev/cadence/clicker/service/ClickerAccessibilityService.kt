@@ -1,0 +1,130 @@
+package dev.cadence.clicker.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Path
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import dev.cadence.clicker.data.ConfigRepository
+import dev.cadence.clicker.data.LiveState
+import dev.cadence.clicker.engine.Engine
+import dev.cadence.clicker.engine.GestureSink
+import dev.cadence.clicker.model.ActionType
+import dev.cadence.clicker.model.RunStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+/**
+ * Performs gestures and hosts the floating overlay. Only permission the app needs.
+ */
+class ClickerAccessibilityService : AccessibilityService(), GestureSink {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var engine: Engine
+    private lateinit var overlay: OverlayController
+    private val config by lazy { ConfigRepository.get(this) }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        engine = Engine(this, scope, LiveState.status, LiveState.stats)
+        overlay = OverlayController(this, scope, config, onToggle = { toggleRun() }, onClose = { hideOverlay() })
+        LiveState.status.value = RunStatus.Ready
+    }
+
+    fun showOverlay() = overlay.show()
+
+    fun hideOverlay() {
+        engine.stop()
+        overlay.hide()
+    }
+
+    fun toggleRun() {
+        if (engine.isActive) {
+            engine.stop()
+        } else {
+            engine.start(config.config.value)
+        }
+    }
+
+    val isRunning: Boolean get() = ::engine.isInitialized && engine.isActive
+
+    // GestureSink -------------------------------------------------------------
+
+    override suspend fun perform(action: ActionType, x: Float, y: Float, endX: Float, endY: Float, durationMs: Long): Boolean {
+        val screen = overlay.screenSize()
+        fun cx(v: Float) = v.coerceIn(0f, (screen.x - 1).toFloat())
+        fun cy(v: Float) = v.coerceIn(0f, (screen.y - 1).toFloat())
+        val path = Path().apply {
+            moveTo(cx(x), cy(y))
+            if (action == ActionType.Swipe) lineTo(cx(endX), cy(endY))
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1)))
+            .build()
+        return suspendCancellableCoroutine { cont ->
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    if (cont.isActive) cont.resume(true)
+                }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    if (cont.isActive) cont.resume(false)
+                }
+            }, null)
+            if (!accepted && cont.isActive) cont.resume(false)
+        }
+    }
+
+    override fun onFired(index: Int) {
+        LiveState.fired.tryEmit(index)
+    }
+
+    override fun onRunningChanged(running: Boolean) {
+        overlay.setRunning(running)
+    }
+
+    // Emergency stop: volume down while a run is active. Consumed only then.
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && ::engine.isInitialized &&
+            (engine.isActive || LiveState.status.value is RunStatus.Countdown)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) engine.stop()
+            return true
+        }
+        return false
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() {
+        if (::engine.isInitialized) engine.stop()
+    }
+
+    override fun onDestroy() {
+        if (::engine.isInitialized) engine.stop()
+        if (::overlay.isInitialized) overlay.hide()
+        scope.cancel()
+        instance = null
+        LiveState.status.value = RunStatus.Off
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile var instance: ClickerAccessibilityService? = null
+            private set
+
+        /** True when the user has switched Cadence on in Accessibility settings. */
+        fun isEnabled(context: Context): Boolean {
+            val expected = ComponentName(context, ClickerAccessibilityService::class.java)
+            val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                ?: return false
+            return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
+        }
+    }
+}

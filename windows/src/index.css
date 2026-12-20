@@ -1,0 +1,185 @@
+@import "tailwindcss";
+@import "@fontsource-variable/outfit";
+@import "@fontsource/fira-code/400.css";
+@import "@fontsource/fira-code/500.css";
+
+@theme {
+  --color-bg: #0b0910;
+  --color-surface: #131113;
+  --color-surface-2: #1a1622;
+  --color-glass: rgb(255 255 255 / 0.035);
+  --color-hairline: rgb(255 255 255 / 0.08);
+  --color-hairline-strong: rgb(255 255 255 / 0.14);
+  --color-text: #f5f4f4;
+  --color-muted: #9a93ad;
+  --color-faint: #6b6480;
+  --color-violet-900: #352372;
+  --color-violet-700: #4932a0;
+  --color-violet-500: #7b5cf0;
+  --color-violet-300: #ada0f5;
+  --color-orchid: #ae63f0;
+  --color-ember: #ff8a36;
+  --color-lime: #c6f36b;
+  --color-danger: #ff5a6e;
+
+  --font-sans: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, "Cascadia Code", monospace;
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root {
+  color-scheme: dark;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Picker overlay window must stay see-through */
+html.picker,
+html.picker body,
+html.picker #root {
+  background: transparent !important;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "zero";
+}
+
+.label {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+  font-weight: 500;
+}
+
+/* Glass panel */
+.panel {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.015)),
+    rgb(19 17 19 / 0.72);
+  border: 1px solid var(--color-hairline);
+  border-radius: 16px;
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    0 10px 30px -18px rgb(0 0 0 / 0.8);
+}
+
+/* Ambient backdrop: violet bloom + faint grid */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 78% 30%, rgb(73 50 160 / 0.32), transparent 70%),
+    radial-gradient(40% 40% at 90% 85%, rgb(174 99 240 / 0.12), transparent 70%),
+    radial-gradient(50% 50% at 0% 100%, rgb(53 35 114 / 0.25), transparent 70%);
+}
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(70% 70% at 70% 40%, black, transparent 80%);
+}
+.running .backdrop {
+  background:
+    radial-gradient(60% 55% at 78% 30%, rgb(255 138 54 / 0.16), transparent 70%),
+    radial-gradient(55% 55% at 78% 35%, rgb(73 50 160 / 0.35), transparent 75%),
+    radial-gradient(50% 50% at 0% 100%, rgb(53 35 114 / 0.25), transparent 70%);
+}
+
+/* Focus ring everywhere */
+:focus-visible {
+  outline: 2px solid var(--color-violet-300);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Number inputs: no spinners */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes ripple {
+  from { transform: scale(0.82); opacity: 0.55; }
+  to { transform: scale(1.65); opacity: 0; }
+}
+@keyframes pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 currentColor; }
+  50% { box-shadow: 0 0 0 4px transparent; }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0ms !important;
+  }
+}
+
+[cmdk-group-heading] {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+  font-weight: 500;
+  padding: 8px 10px 4px;
+}
+[cmdk-input]:focus-visible {
+  outline: none;
+}
