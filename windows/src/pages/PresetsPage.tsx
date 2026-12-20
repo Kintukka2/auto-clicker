@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { AnimatePresence, motion } from "motion/react";
 import { Bookmark, Copy, Download, ListOrdered, MousePointerClick, Search, Trash2, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -133,14 +132,9 @@ export function PresetsPage() {
           </div>
         ) : (
           <ul className="flex flex-col gap-2">
-            <AnimatePresence initial={false}>
-              {rows.map((r) => (
-                <motion.li
+            {rows.map((r) => (
+                <li
                   key={r.kind + r.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
                   className={clsx(
                     "group flex items-center gap-3 rounded-[12px] border p-3 transition-colors duration-150",
                     r.open ? "border-violet-500/50 bg-violet-500/[0.08]" : "border-hairline bg-surface-2/50 hover:border-hairline-strong",
@@ -166,7 +160,7 @@ export function PresetsPage() {
                     </p>
                   </div>
                   <div className="flex opacity-50 transition-opacity group-hover:opacity-100">
-                    <IconButton
+                    <RowButton
                       label="Duplicate"
                       onClick={() => {
                         const st = useStore.getState();
@@ -175,10 +169,10 @@ export function PresetsPage() {
                       }}
                     >
                       <Copy className="size-3.5" />
-                    </IconButton>
-                    <IconButton label="Delete" danger onClick={() => deleteWithUndo(r.kind, r.id)}>
+                    </RowButton>
+                    <RowButton label="Delete" danger onClick={() => deleteWithUndo(r.kind, r.id)}>
                       <Trash2 className="size-3.5" />
-                    </IconButton>
+                    </RowButton>
                   </div>
                   <button
                     onClick={() => load(r)}
@@ -186,12 +180,28 @@ export function PresetsPage() {
                   >
                     {r.open ? "Go to" : "Load"}
                   </button>
-                </motion.li>
-              ))}
-            </AnimatePresence>
+                </li>
+            ))}
           </ul>
         )}
       </Panel>
     </div>
+  );
+}
+
+/** Plain icon button (native tooltip): keeps long lists cheap to render. */
+function RowButton({ label, onClick, danger, children }: { label: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={clsx(
+        "grid size-8 cursor-pointer place-items-center rounded-[9px] text-muted transition-colors duration-150",
+        danger ? "hover:bg-danger/15 hover:text-danger" : "hover:bg-white/[0.06] hover:text-text",
+      )}
+    >
+      {children}
+    </button>
   );
 }

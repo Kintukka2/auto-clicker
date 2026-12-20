@@ -19,7 +19,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +87,8 @@ class PresetActions(
     val onRename: (PresetEntry, String) -> Unit = { _, _ -> },
     val onDuplicate: (PresetEntry) -> Unit = {},
     val onDelete: (PresetEntry) -> Unit = {},
+    val onImport: () -> Unit = {},
+    val onExport: () -> Unit = {},
 )
 
 /** Filter + search, newest first. Pure so it can be unit-tested. */
@@ -95,6 +103,10 @@ fun filterPresets(entries: List<PresetEntry>, filter: PresetFilter, query: Strin
 /**
  * Everything saved from Home — clickers and sequences — in one list. Load, rename, duplicate
  * or delete here; Save lives in the header on Home.
+ *
+ * A lazy list with stable keys: only the visible rows are composed, and filtering is cached
+ * until the entries, filter or search change. "3 min ago" labels refresh once a minute, not
+ * on every recomposition.
  */
 @Composable
 fun PresetsContent(
@@ -102,72 +114,97 @@ fun PresetsContent(
     actions: PresetActions,
     modifier: Modifier = Modifier,
     initialFilter: PresetFilter = PresetFilter.All,
-    now: Long = System.currentTimeMillis(),
+    now: Long? = null,
 ) {
     var filter by rememberSaveable { mutableStateOf(initialFilter) }
     var query by rememberSaveable { mutableStateOf("") }
-    val clickers = entries.count { it.kind == Mode.Single }
-    val sequences = entries.size - clickers
-    val shown = filterPresets(entries, filter, query)
+    val clock by produceState(now ?: System.currentTimeMillis(), now) {
+        if (now != null) return@produceState
+        while (true) {
+            delay(60_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val counts = remember(entries) { entries.count { it.kind == Mode.Single }.let { it to entries.size - it } }
+    val shown = remember(entries, filter, query) { filterPresets(entries, filter, query) }
+    val (clickers, sequences) = counts
 
-    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        ScreenHeader(
-            "Presets",
-            if (entries.isEmpty()) "Everything you save on Home lands here."
-            else "$clickers clicker${if (clickers == 1) "" else "s"} · $sequences sequence${if (sequences == 1) "" else "s"}",
-        )
-
-        Segmented(
-            options = PresetFilter.entries,
-            selected = filter,
-            label = { it.label },
-            onSelect = { filter = it },
-        )
-        Spacer(Modifier.height(10.dp))
-        val shape = RoundedCornerShape(10.dp)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(C.Surface2).border(1.dp, C.Hairline, shape)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Glyph.Search, C.TextFaint, size = 17.dp)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Search", style = T.Body.copy(color = C.TextFaint))
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = T.Body,
-                    cursorBrush = SolidColor(C.Violet300),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search presets" },
-                )
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        item(key = "header", contentType = "header") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(Modifier.weight(1f)) {
+                    ScreenHeader(
+                        "Presets",
+                        if (entries.isEmpty()) "Everything you save on Home lands here."
+                        else "$clickers clicker${if (clickers == 1) "" else "s"} · $sequences sequence${if (sequences == 1) "" else "s"}",
+                    )
+                }
+                Row(Modifier.padding(top = 18.dp)) {
+                    SmallIcon(Glyph.Upload, "Import presets") { actions.onImport() }
+                    SmallIcon(Glyph.Download, "Export presets") { actions.onExport() }
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        item(key = "filter", contentType = "filter") {
+            Column {
+                Segmented(
+                    options = PresetFilter.entries,
+                    selected = filter,
+                    label = { it.label },
+                    onSelect = { filter = it },
+                )
+                Spacer(Modifier.height(10.dp))
+                val shape = RoundedCornerShape(10.dp)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(C.Surface2).border(1.dp, C.Hairline, shape)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Glyph.Search, C.TextFaint, size = 17.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search", style = T.Body.copy(color = C.TextFaint))
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = T.Body,
+                            cursorBrush = SolidColor(C.Violet300),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search presets" },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
 
         if (shown.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Glyph.Library, C.Violet300, size = 24.dp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(if (entries.isEmpty()) "No presets yet" else "Nothing matches", style = T.Body)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (entries.isEmpty()) "Tap Save in the header on Home, for a clicker or a sequence. It shows up here."
-                        else "Try another word or filter.",
-                        style = T.BodyMuted,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
+            item(key = "empty", contentType = "empty") {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Glyph.Library, C.Violet300, size = 24.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (entries.isEmpty()) "No presets yet" else "Nothing matches", style = T.Body)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (entries.isEmpty()) "Tap Save in the header on Home, for a clicker or a sequence. It shows up here. Or import a file with the button above."
+                            else "Try another word or filter.",
+                            style = T.BodyMuted,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.forEach { e -> PresetRow(e, actions, now) }
+            items(shown, key = { "${it.kind}:${it.id}" }, contentType = { "row" }) { e ->
+                Box(Modifier.padding(bottom = 8.dp)) { PresetRow(e, actions, clock) }
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
