@@ -1,6 +1,6 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import clsx from "clsx";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { Maximize2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
 import { toast, Toaster } from "sonner";
@@ -183,22 +183,20 @@ export default function App() {
             <div className="relative flex min-h-0 flex-1">
               <Rail />
               <main className="min-w-0 flex-1 overflow-y-auto p-4">
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
+                {/* No exit wait: the new page appears at once and fades in. */}
+                <motion.div
                     key={page}
-                    initial={{ opacity: 0, y: 6 }}
+                    initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                    transition={{ duration: 0.14, ease: [0.2, 0.8, 0.2, 1] }}
                   >
                     {page === "clicker" && <ClickerPage />}
                     {page === "sequence" && <SequencePage />}
                     {page === "presets" && <PresetsPage />}
                     {page === "settings" && <SettingsPage />}
                   </motion.div>
-                </AnimatePresence>
               </main>
-              {page !== "presets" && <RunColumn />}
+              {(page === "clicker" || page === "sequence") && <RunColumn />}
             </div>
           </>
         )}
