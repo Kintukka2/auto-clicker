@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cadence.clicker.model.ClickConfig
+import dev.cadence.clicker.model.SavedClicker
 import dev.cadence.clicker.model.SavedSequence
 import dev.cadence.clicker.ui.components.ControlShape
 import dev.cadence.clicker.ui.components.GlassCard
@@ -65,7 +66,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** What the sequence header can do. The activity wires these to [dev.cadence.clicker.data.Sequences]. */
+/**
+ * What a library header can do. The activity wires these to [dev.cadence.clicker.data.Sequences]
+ * or [dev.cadence.clicker.data.Clickers].
+ */
 class SequenceActions(
     val onRename: (String) -> Unit = {},
     val onSave: () -> Unit = {},
@@ -86,18 +90,37 @@ fun relativeTime(t: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** Name, saved-sequence list, Save and Save as: the same controls as the Windows app. */
+/** One saved item as the header's list shows it. */
+data class LibraryItem(val id: String, val name: String, val detail: String, val updatedAt: Long)
+
+fun sequenceDetail(s: SavedSequence) = "${s.targets.size} step${if (s.targets.size == 1) "" else "s"}"
+
+fun clickerDetail(c: SavedClicker): String {
+    val action = when (c.target?.action) { dev.cadence.clicker.model.ActionType.LongPress -> "hold"; dev.cadence.clicker.model.ActionType.Swipe -> "swipe"; else -> "tap" }
+    val at = c.target?.let { " at ${it.x.toInt()}, ${it.y.toInt()}" } ?: ""
+    return "Every ${formatInterval(c.intervalMs)} · $action$at"
+}
+
+/**
+ * Name, saved-items list, Save and Save as. Shared by Single target (clickers) and Sequence;
+ * everything saved here is what the Presets tab lists. Same controls as the Windows app.
+ */
 @Composable
-fun SequenceHeader(
-    config: ClickConfig,
-    library: List<SavedSequence>,
+fun LibraryHeader(
+    kind: String,
+    name: String,
+    dirty: Boolean,
+    savedId: String?,
+    items: List<LibraryItem>,
     actions: SequenceActions,
+    emptyHint: String,
     modifier: Modifier = Modifier,
     libraryOpenInitially: Boolean = false,
     now: Long = System.currentTimeMillis(),
 ) {
-    var open by rememberSaveable { mutableStateOf(libraryOpenInitially) }
-    val canSave = config.dirty || config.savedId == null
+    var open by rememberSaveable(kind) { mutableStateOf(libraryOpenInitially) }
+    val canSave = dirty || savedId == null
+    val lower = kind.lowercase(Locale.ROOT)
     GlassCard(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
         Column {
             // Name + saved state
@@ -106,45 +129,45 @@ fun SequenceHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
-                    value = config.sequenceName,
+                    value = name,
                     onValueChange = actions.onRename,
                     singleLine = true,
                     textStyle = T.Title.copy(fontSize = 19.sp),
                     cursorBrush = SolidColor(C.Violet300),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Sequence name" },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "$kind name" },
                 )
                 Spacer(Modifier.width(10.dp))
-                SavedState(dirty = config.dirty, linked = config.savedId != null)
+                SavedState(dirty = dirty, linked = savedId != null)
             }
             Spacer(Modifier.height(10.dp))
             // Actions
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibraryButton(count = library.size, open = open, onClick = { open = !open }, modifier = Modifier.weight(1f))
+                LibraryButton(kind = lower, count = items.size, open = open, onClick = { open = !open }, modifier = Modifier.weight(1f))
                 HeaderButton("Save", Glyph.Save, primary = canSave, enabled = canSave, onClick = actions.onSave)
                 HeaderButton("Save as", null, primary = false, enabled = true, onClick = actions.onSaveAs)
             }
             AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column(Modifier.padding(top = 10.dp)) {
                     LibraryRow(
-                        title = "New sequence",
+                        title = "New $lower",
                         subtitle = null,
                         leading = { Icon(Glyph.FilePlus, C.Violet300, size = 18.dp) },
                         onClick = { open = false; actions.onNew() },
                     )
                     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(C.Hairline))
-                    Text("SAVED SEQUENCES", style = T.Label.copy(fontSize = 11.sp, color = C.TextFaint), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
-                    if (library.isEmpty()) {
-                        Text("Nothing saved yet. Tap Save to keep this one.", style = T.BodyMuted, modifier = Modifier.padding(10.dp))
+                    Text("SAVED ${kind.uppercase(Locale.ROOT)}S", style = T.Label.copy(fontSize = 11.sp, color = C.TextFaint), modifier = Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp))
+                    if (items.isEmpty()) {
+                        Text(emptyHint, style = T.BodyMuted, modifier = Modifier.padding(10.dp))
                     }
-                    library.forEach { s ->
-                        val current = s.id == config.savedId
+                    items.forEach { s ->
+                        val current = s.id == savedId
                         LibraryRow(
                             title = s.name,
-                            subtitle = "${s.targets.size} step${if (s.targets.size == 1) "" else "s"} · ${relativeTime(s.updatedAt, now)}",
+                            subtitle = "${s.detail} · ${relativeTime(s.updatedAt, now)}",
                             current = current,
                             leading = { Box(Modifier.size(7.dp).clip(CircleShape).background(if (current) C.Lime else Color.Transparent)) },
-                            onClick = { open = false; if (!current || config.dirty) actions.onLoad(s.id) },
+                            onClick = { open = false; if (!current || dirty) actions.onLoad(s.id) },
                             trailing = {
                                 SmallIcon(Glyph.Copy, "Duplicate ${s.name}") { actions.onDuplicate(s.id) }
                                 SmallIcon(Glyph.Trash, "Delete ${s.name}", danger = true) { actions.onDelete(s.id) }
@@ -156,6 +179,50 @@ fun SequenceHeader(
         }
     }
 }
+
+/** Header for Sequence mode. */
+@Composable
+fun SequenceHeader(
+    config: ClickConfig,
+    library: List<SavedSequence>,
+    actions: SequenceActions,
+    modifier: Modifier = Modifier,
+    libraryOpenInitially: Boolean = false,
+    now: Long = System.currentTimeMillis(),
+) = LibraryHeader(
+    kind = "Sequence",
+    name = config.sequenceName,
+    dirty = config.dirty,
+    savedId = config.savedId,
+    items = library.map { LibraryItem(it.id, it.name, sequenceDetail(it), it.updatedAt) },
+    actions = actions,
+    emptyHint = "Nothing saved yet. Tap Save to keep this one.",
+    modifier = modifier,
+    libraryOpenInitially = libraryOpenInitially,
+    now = now,
+)
+
+/** Header for Single target mode. */
+@Composable
+fun ClickerHeader(
+    config: ClickConfig,
+    library: List<SavedClicker>,
+    actions: SequenceActions,
+    modifier: Modifier = Modifier,
+    libraryOpenInitially: Boolean = false,
+    now: Long = System.currentTimeMillis(),
+) = LibraryHeader(
+    kind = "Clicker",
+    name = config.clickerName,
+    dirty = config.clickerDirty,
+    savedId = config.clickerSavedId,
+    items = library.map { LibraryItem(it.id, it.name, clickerDetail(it), it.updatedAt) },
+    actions = actions,
+    emptyHint = "Nothing saved yet. Set up a clicker and tap Save.",
+    modifier = modifier,
+    libraryOpenInitially = libraryOpenInitially,
+    now = now,
+)
 
 @Composable
 private fun SavedState(dirty: Boolean, linked: Boolean) {
@@ -172,7 +239,7 @@ private fun SavedState(dirty: Boolean, linked: Boolean) {
 }
 
 @Composable
-private fun LibraryButton(count: Int, open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LibraryButton(kind: String, count: Int, open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "chev")
     Row(
         modifier
@@ -181,7 +248,7 @@ private fun LibraryButton(count: Int, open: Boolean, onClick: () -> Unit, modifi
             .background(C.Surface2.copy(alpha = 0.7f))
             .border(1.dp, if (open) C.Violet500.copy(alpha = 0.6f) else C.Hairline, ControlShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Saved sequences, $count" }
+            .semantics { contentDescription = "Saved ${kind}s, $count" }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -197,7 +264,7 @@ private fun LibraryButton(count: Int, open: Boolean, onClick: () -> Unit, modifi
 }
 
 @Composable
-private fun HeaderButton(text: String, glyph: Glyph?, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+internal fun HeaderButton(text: String, glyph: Glyph?, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .heightIn(min = 48.dp)
@@ -249,7 +316,7 @@ private fun LibraryRow(
 }
 
 @Composable
-private fun SmallIcon(glyph: Glyph, description: String, danger: Boolean = false, onClick: () -> Unit) {
+internal fun SmallIcon(glyph: Glyph, description: String, danger: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -258,7 +325,13 @@ private fun SmallIcon(glyph: Glyph, description: String, danger: Boolean = false
 
 /** Body of the Save as dialog (also used directly in screenshot tests). */
 @Composable
-fun SaveAsDialogContent(initial: String, onCancel: () -> Unit, onConfirm: (String) -> Unit, focus: Boolean = true) {
+fun SaveAsDialogContent(
+    initial: String,
+    onCancel: () -> Unit,
+    onConfirm: (String) -> Unit,
+    focus: Boolean = true,
+    title: String = "Save as a new sequence",
+) {
     var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
     val focusRequester = remember { FocusRequester() }
     Column(
@@ -269,7 +342,7 @@ fun SaveAsDialogContent(initial: String, onCancel: () -> Unit, onConfirm: (Strin
             .border(1.dp, C.HairlineStrong, PanelShape)
             .padding(20.dp),
     ) {
-        Text("Save as a new sequence", style = T.Title.copy(fontSize = 18.sp))
+        Text(title, style = T.Title.copy(fontSize = 18.sp))
         Spacer(Modifier.height(4.dp))
         Text("The current one stays as it is.", style = T.BodyMuted)
         Spacer(Modifier.height(16.dp))

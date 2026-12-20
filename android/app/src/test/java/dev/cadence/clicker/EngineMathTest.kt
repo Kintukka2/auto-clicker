@@ -61,8 +61,9 @@ class EngineMathTest {
         assertEquals(20, old.timingPct)
         assertEquals(6, old.driftPx)
         assertEquals(null, old.humanize)
-        val untouched = ClickConfig(timingPct = 5, driftPx = 2)
-        assertEquals(untouched, untouched.migrated())
+        // A 1.1+ config keeps its Feel values; only Single mode's own stop rule gets filled in.
+        val newer = ClickConfig(timingPct = 5, driftPx = 2, singleStopKind = dev.cadence.clicker.model.StopKind.Never)
+        assertEquals(newer, newer.migrated())
     }
 
     @Test fun `old json without the new fields still loads`() {
@@ -85,6 +86,76 @@ class EngineMathTest {
         assertEquals("Daily (2)", SequenceNames.uniqueName(listOf("Daily"), "Daily"))
         assertEquals("Daily (3)", SequenceNames.uniqueName(listOf("Daily", "Daily (2)"), "Daily (2)"))
         assertEquals("Untitled", SequenceNames.uniqueName(emptyList(), "  "))
+    }
+
+    @Test fun `clicker auto names use their own counter`() {
+        assertEquals("New-Clicker1", SequenceNames.nextAutoName(listOf("New-Sequence5"), SequenceNames.CLICKER))
+        assertEquals("New-Clicker3", SequenceNames.nextAutoName(listOf("New-Clicker2", "Idle"), SequenceNames.CLICKER))
+    }
+
+    @Test fun `old presets move into the clicker and sequence libraries`() {
+        val seq = dev.cadence.clicker.model.ClickConfig(
+            mode = dev.cadence.clicker.model.Mode.Sequence,
+            targets = listOf(dev.cadence.clicker.model.Target(1f, 2f), dev.cadence.clicker.model.Target(3f, 4f)),
+            stopKind = dev.cadence.clicker.model.StopKind.AfterCycles, stopCycles = 7,
+        )
+        val single = dev.cadence.clicker.model.ClickConfig(
+            intervalMs = 50, targets = listOf(dev.cadence.clicker.model.Target(10f, 20f)),
+            stopKind = dev.cadence.clicker.model.StopKind.AfterSeconds, stopSeconds = 90,
+        )
+        val emptySeq = dev.cadence.clicker.model.ClickConfig(mode = dev.cadence.clicker.model.Mode.Sequence, intervalMs = 300)
+        val presets = listOf(
+            dev.cadence.clicker.model.Preset("Daily", seq, savedAt = 3),
+            dev.cadence.clicker.model.Preset("Farm", single, savedAt = 2),
+            dev.cadence.clicker.model.Preset("Farm", emptySeq, savedAt = 1),
+        )
+        val (clickers, sequences) = dev.cadence.clicker.data.PresetMigration.map(presets, listOf("Farm"), listOf("Daily"))
+        assertEquals(listOf("Daily (2)"), sequences.map { it.name })
+        assertEquals(2, sequences[0].targets.size)
+        assertEquals(dev.cadence.clicker.model.StopKind.AfterCycles, sequences[0].stopKind)
+        assertEquals(7, sequences[0].stopCycles)
+        // A sequence preset with no targets has nothing to run as a sequence: kept as a clicker.
+        assertEquals(listOf("Farm (2)", "Farm (3)"), clickers.map { it.name })
+        assertEquals(50L, clickers[0].intervalMs)
+        assertEquals(10f, clickers[0].target!!.x)
+        assertEquals(dev.cadence.clicker.model.StopKind.AfterSeconds, clickers[0].stopKind)
+        assertEquals(90, clickers[0].stopSeconds)
+        assertEquals(300L, clickers[1].intervalMs)
+    }
+
+    @Test fun `single mode runs its own target and stop rule`() {
+        val c = dev.cadence.clicker.model.ClickConfig(
+            mode = dev.cadence.clicker.model.Mode.Single,
+            targets = listOf(dev.cadence.clicker.model.Target(1f, 1f, id = "seq")),
+            singleTarget = dev.cadence.clicker.model.Target(9f, 9f, id = "one"),
+            stopKind = dev.cadence.clicker.model.StopKind.AfterCycles,
+            singleStopKind = dev.cadence.clicker.model.StopKind.Never,
+        ).effective()
+        assertEquals(listOf("one"), c.targets.map { it.id })
+        assertEquals(dev.cadence.clicker.model.StopKind.Never, c.stopKind)
+        // Sequence mode is untouched.
+        val s = c.copy(mode = dev.cadence.clicker.model.Mode.Sequence, targets = listOf(dev.cadence.clicker.model.Target(1f, 1f, id = "seq")))
+        assertEquals(listOf("seq"), s.effective().targets.map { it.id })
+    }
+
+    @Test fun `pre 1_2 config splits out the single target and stop rule`() {
+        val old = dev.cadence.clicker.model.ClickConfig(
+            targets = listOf(dev.cadence.clicker.model.Target(5f, 6f)),
+            stopKind = dev.cadence.clicker.model.StopKind.AfterCycles, stopCycles = 42,
+        ).migrated()
+        assertEquals(5f, old.singleTarget!!.x)
+        assertEquals(dev.cadence.clicker.model.StopKind.AfterCycles, old.singleStopKind)
+        assertEquals(42, old.singleStopCycles)
+    }
+
+    @Test fun `presets filter and search`() {
+        val e = listOf(
+            dev.cadence.clicker.ui.screens.PresetEntry(dev.cadence.clicker.model.Mode.Single, "a", "Idle farm", "Every 50 ms", 1, false),
+            dev.cadence.clicker.ui.screens.PresetEntry(dev.cadence.clicker.model.Mode.Sequence, "b", "Daily", "3 steps", 2, true),
+        )
+        assertEquals(listOf("b", "a"), dev.cadence.clicker.ui.screens.filterPresets(e, dev.cadence.clicker.ui.screens.PresetFilter.All, "").map { it.id })
+        assertEquals(listOf("a"), dev.cadence.clicker.ui.screens.filterPresets(e, dev.cadence.clicker.ui.screens.PresetFilter.Clickers, "").map { it.id })
+        assertEquals(listOf("b"), dev.cadence.clicker.ui.screens.filterPresets(e, dev.cadence.clicker.ui.screens.PresetFilter.All, "dai").map { it.id })
     }
 
     @Test fun `stop rules`() {

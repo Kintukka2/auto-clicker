@@ -16,7 +16,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.cadence.clicker.model.ActionType
 import dev.cadence.clicker.model.ClickConfig
 import dev.cadence.clicker.model.Mode
-import dev.cadence.clicker.model.Preset
 import dev.cadence.clicker.model.RunStats
 import dev.cadence.clicker.model.RunStatus
 import dev.cadence.clicker.model.SavedSequence
@@ -26,6 +25,12 @@ import dev.cadence.clicker.ui.overlay.ControlBar
 import dev.cadence.clicker.ui.screens.AppShell
 import dev.cadence.clicker.ui.screens.HomeContent
 import dev.cadence.clicker.ui.screens.PresetsContent
+import dev.cadence.clicker.ui.screens.PresetActions
+import dev.cadence.clicker.ui.screens.PresetEntry
+import dev.cadence.clicker.ui.screens.PresetFilter
+import dev.cadence.clicker.ui.screens.clickerDetail
+import dev.cadence.clicker.ui.screens.sequenceDetail
+import dev.cadence.clicker.model.SavedClicker
 import dev.cadence.clicker.ui.screens.SetupContent
 import dev.cadence.clicker.ui.screens.SaveAsDialogContent
 import dev.cadence.clicker.ui.screens.Tab
@@ -88,7 +93,7 @@ class ScreenshotTest {
         Shell(Tab.Home) {
             HomeContent(
                 ClickConfig(intervalMs = 100, timingPct = 8, driftPx = 2), RunStatus.Ready,
-                RunStats(clicks = 1284, elapsedMs = 128_400, liveRate = 0.0), overlayShown = false, {}, {}, {},
+                RunStats(clicks = 1284, elapsedMs = 128_400, liveRate = 0.0), overlayShown = false, {}, {},
             )
         }
     }
@@ -97,7 +102,7 @@ class ScreenshotTest {
         Shell(Tab.Home) {
             HomeContent(
                 ClickConfig(intervalMs = 50, timingPct = 8, driftPx = 2), RunStatus.Running,
-                RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {}, {},
+                RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {},
             )
         }
     }
@@ -105,7 +110,7 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "w411dp-h1900dp-night-xxhdpi")
     fun homeSequenceFull() = captureRoboImage("$OUT/android-home-sequence.png") {
         Shell(Tab.Home) {
-            HomeContent(sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {}, {})
+            HomeContent(sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {})
         }
     }
 
@@ -113,7 +118,7 @@ class ScreenshotTest {
     fun homeSequenceNewSteps() = captureRoboImage("$OUT/android-sequence-new-steps.png") {
         Shell(Tab.Home) {
             HomeContent(
-                grown, RunStatus.Ready, RunStats(), overlayShown = true, {}, {}, {},
+                grown, RunStatus.Ready, RunStats(), overlayShown = true, {}, {},
                 library = saved, newIds = setOf("n1", "n2"),
             )
         }
@@ -123,7 +128,7 @@ class ScreenshotTest {
     fun homeSequenceLibrary() = captureRoboImage("$OUT/android-sequence-library.png") {
         Shell(Tab.Home) {
             HomeContent(
-                sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {}, {},
+                sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {},
                 library = saved, libraryOpenInitially = true,
             )
         }
@@ -145,7 +150,7 @@ class ScreenshotTest {
             Box {
                 HomeContent(
                     ClickConfig(intervalMs = 50, timingPct = 8, driftPx = 2), RunStatus.Running,
-                    RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {}, {},
+                    RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {},
                 )
             }
         }
@@ -164,17 +169,50 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun presets() = captureRoboImage("$OUT/android-presets.png") {
-        Shell(Tab.Presets) {
-            PresetsContent(
-                presets = listOf(
-                    Preset("Daily rewards", sequence, savedAt = 1_766_200_000_000),
-                    Preset("Idle farm", ClickConfig(intervalMs = 50, timingPct = 6), savedAt = 1_766_100_000_000),
-                    Preset("Slow and steady", ClickConfig(intervalMs = 2000, stopKind = StopKind.AfterSeconds, stopSeconds = 1800), savedAt = 1_766_000_000_000),
-                ),
-                draftName = "", onDraftName = {}, onSave = {}, onLoad = {}, onDelete = {},
+    private val clickerSetup = ClickConfig(
+        intervalMs = 50, timingPct = 6, driftPx = 2,
+        singleTarget = Target(540f, 1200f), singleStopKind = StopKind.AfterSeconds, singleStopSeconds = 1800,
+        clickerName = "Idle farm", clickerSavedId = "c1",
+    )
+    private val savedClickers = listOf(
+        SavedClicker("c1", "Idle farm", 50, Target(540f, 1200f), StopKind.AfterSeconds, stopSeconds = 1800, updatedAt = now - 20 * 60_000),
+        SavedClicker("c2", "New-Clicker2", 250, Target(300f, 700f, ActionType.LongPress), updatedAt = now - 5 * 3_600_000),
+        SavedClicker("c3", "Slow and steady", 2000, Target(900f, 1600f), updatedAt = now - 2 * 86_400_000L),
+    )
+
+    @Test @Config(qualifiers = "w411dp-h1500dp-night-xxhdpi")
+    fun homeClicker() = captureRoboImage("$OUT/android-home-clicker.png") {
+        Shell(Tab.Home) {
+            HomeContent(
+                clickerSetup.copy(clickerDirty = true), RunStatus.Ready, RunStats(), overlayShown = false, {}, {},
+                clickers = savedClickers,
             )
         }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1250dp-night-xxhdpi")
+    fun homeClickerLibrary() = captureRoboImage("$OUT/android-clicker-library.png") {
+        Shell(Tab.Home) {
+            HomeContent(
+                clickerSetup, RunStatus.Ready, RunStats(), overlayShown = false, {}, {},
+                clickers = savedClickers, libraryOpenInitially = true,
+            )
+        }
+    }
+
+    private val presetEntries = savedClickers.map {
+        PresetEntry(Mode.Single, it.id, it.name, clickerDetail(it), it.updatedAt, open = it.id == "c1")
+    } + saved.map {
+        PresetEntry(Mode.Sequence, it.id, it.name, sequenceDetail(it), it.updatedAt, open = it.id == "s1")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1100dp-night-xxhdpi")
+    fun presets() = captureRoboImage("$OUT/android-presets.png") {
+        Shell(Tab.Presets) { PresetsContent(presetEntries, PresetActions(), now = now) }
+    }
+
+    @Test fun presetsFiltered() = captureRoboImage("$OUT/android-presets-sequences.png") {
+        Shell(Tab.Presets) { PresetsContent(presetEntries, PresetActions(), initialFilter = PresetFilter.Sequences, now = now) }
     }
 
     @Composable

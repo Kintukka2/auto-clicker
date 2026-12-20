@@ -21,6 +21,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.sp
+import dev.cadence.clicker.ui.components.Segmented
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.cadence.clicker.model.Mode
-import dev.cadence.clicker.model.Preset
 import dev.cadence.clicker.model.StopKind
 import dev.cadence.clicker.ui.components.Dot
 import dev.cadence.clicker.ui.components.GhostButton
@@ -56,74 +63,108 @@ private fun ScreenHeader(title: String, subtitle: String) {
     }
 }
 
-fun presetSummary(p: Preset): String {
-    val c = p.config
-    val what = if (c.mode == Mode.Single) "Every ${formatInterval(c.intervalMs)}" else "${c.targets.size} targets"
-    val stop = when (c.stopKind) {
-        StopKind.Never -> "no limit"
-        StopKind.AfterCycles -> "${c.stopCycles} ${if (c.mode == Mode.Single) "taps" else "cycles"}"
-        StopKind.AfterSeconds -> formatSeconds(c.stopSeconds)
-    }
-    val feel = listOfNotNull(
-        if (c.timingPct > 0) "±${c.timingPct}% timing" else null,
-        if (c.driftPx > 0) "${c.driftPx} px drift" else null,
-    ).joinToString(" · ")
-    val human = if (feel.isEmpty()) "" else " · $feel"
-    return "$what · $stop$human"
+/** One saved thing on the Presets tab: a clicker or a sequence. */
+data class PresetEntry(
+    val kind: Mode,
+    val id: String,
+    val name: String,
+    val detail: String,
+    val updatedAt: Long,
+    val open: Boolean,
+)
+
+enum class PresetFilter(val label: String) { All("All"), Clickers("Clickers"), Sequences("Sequences") }
+
+/** Callbacks for the Presets tab. Saving happens on Home; this tab only finds and tidies. */
+class PresetActions(
+    val onLoad: (PresetEntry) -> Unit = {},
+    val onRename: (PresetEntry, String) -> Unit = { _, _ -> },
+    val onDuplicate: (PresetEntry) -> Unit = {},
+    val onDelete: (PresetEntry) -> Unit = {},
+)
+
+/** Filter + search, newest first. Pure so it can be unit-tested. */
+fun filterPresets(entries: List<PresetEntry>, filter: PresetFilter, query: String): List<PresetEntry> {
+    val q = query.trim().lowercase(Locale.ROOT)
+    return entries
+        .filter { filter == PresetFilter.All || (filter == PresetFilter.Clickers) == (it.kind == Mode.Single) }
+        .filter { q.isEmpty() || it.name.lowercase(Locale.ROOT).contains(q) || it.detail.lowercase(Locale.ROOT).contains(q) }
+        .sortedByDescending { it.updatedAt }
 }
 
+/**
+ * Everything saved from Home — clickers and sequences — in one list. Load, rename, duplicate
+ * or delete here; Save lives in the header on Home.
+ */
 @Composable
 fun PresetsContent(
-    presets: List<Preset>,
-    draftName: String,
-    onDraftName: (String) -> Unit,
-    onSave: () -> Unit,
-    onLoad: (Preset) -> Unit,
-    onDelete: (Preset) -> Unit,
+    entries: List<PresetEntry>,
+    actions: PresetActions,
     modifier: Modifier = Modifier,
+    initialFilter: PresetFilter = PresetFilter.All,
+    now: Long = System.currentTimeMillis(),
 ) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        ScreenHeader("Presets", "Save a setup once, load it in one tap. Targets keep their positions.")
+    var filter by rememberSaveable { mutableStateOf(initialFilter) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val clickers = entries.count { it.kind == Mode.Single }
+    val sequences = entries.size - clickers
+    val shown = filterPresets(entries, filter, query)
 
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column {
-                SectionLabel("Save current setup")
-                Spacer(Modifier.height(10.dp))
-                val shape = RoundedCornerShape(10.dp)
-                Box(
-                    Modifier.fillMaxWidth().clip(shape).background(C.Surface2).border(1.dp, C.Hairline, shape)
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                ) {
-                    if (draftName.isEmpty()) Text("Name, e.g. Daily rewards", style = T.Body.copy(color = C.TextFaint))
-                    BasicTextField(
-                        value = draftName,
-                        onValueChange = onDraftName,
-                        singleLine = true,
-                        textStyle = T.Body,
-                        cursorBrush = SolidColor(C.Violet300),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { onSave() }),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Preset name" },
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton("Save preset", onSave, Modifier.fillMaxWidth())
+    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        ScreenHeader(
+            "Presets",
+            if (entries.isEmpty()) "Everything you save on Home lands here."
+            else "$clickers clicker${if (clickers == 1) "" else "s"} · $sequences sequence${if (sequences == 1) "" else "s"}",
+        )
+
+        Segmented(
+            options = PresetFilter.entries,
+            selected = filter,
+            label = { it.label },
+            onSelect = { filter = it },
+        )
+        Spacer(Modifier.height(10.dp))
+        val shape = RoundedCornerShape(10.dp)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(C.Surface2).border(1.dp, C.Hairline, shape)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Glyph.Search, C.TextFaint, size = 17.dp)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Search", style = T.Body.copy(color = C.TextFaint))
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = T.Body,
+                    cursorBrush = SolidColor(C.Violet300),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search presets" },
+                )
             }
         }
+        Spacer(Modifier.height(14.dp))
 
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Saved") { Text("${presets.size}", style = T.Mono.copy(color = C.TextMuted)) }
-        Spacer(Modifier.height(10.dp))
-
-        if (presets.isEmpty()) {
+        if (shown.isEmpty()) {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Nothing saved yet. Set things up on Home, then save them here.", style = T.BodyMuted)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Glyph.Library, C.Violet300, size = 24.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (entries.isEmpty()) "No presets yet" else "Nothing matches", style = T.Body)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (entries.isEmpty()) "Tap Save in the header on Home, for a clicker or a sequence. It shows up here."
+                        else "Try another word or filter.",
+                        style = T.BodyMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.forEach { p ->
-                    PresetRow(p, onLoad = { onLoad(p) }, onDelete = { onDelete(p) })
-                }
+                shown.forEach { e -> PresetRow(e, actions, now) }
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -131,34 +172,63 @@ fun PresetsContent(
 }
 
 @Composable
-private fun PresetRow(p: Preset, onLoad: () -> Unit, onDelete: () -> Unit) {
+private fun PresetRow(e: PresetEntry, actions: PresetActions, now: Long) {
     val shape = RoundedCornerShape(14.dp)
+    var name by remember(e.id, e.name) { mutableStateOf(e.name) }
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(C.Glass)
-            .border(1.dp, C.Hairline, shape)
-            .clickable(role = Role.Button, onClick = onLoad)
-            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            .background(if (e.open) C.Violet500.copy(alpha = 0.09f) else C.Glass)
+            .border(1.dp, if (e.open) C.Violet500.copy(alpha = 0.5f) else C.Hairline, shape)
+            .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(C.Violet500.copy(alpha = 0.16f)),
+            Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(C.Violet500.copy(alpha = 0.15f))
+                .semantics { contentDescription = if (e.kind == Mode.Single) "Clicker" else "Sequence" },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (p.config.mode == Mode.Single) Glyph.Home else Glyph.Stack, C.Violet300, size = 18.dp) }
+        ) { Icon(if (e.kind == Mode.Single) Glyph.Crosshair else Glyph.ListNumbered, C.Violet300, size = 18.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.name, style = T.Emphasis)
-            Spacer(Modifier.height(2.dp))
-            Text(presetSummary(p), style = T.BodyMuted)
-            Text(SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(p.savedAt)), style = T.Label.copy(color = C.TextFaint))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    textStyle = T.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                    cursorBrush = SolidColor(C.Violet300),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank() && name != e.name) actions.onRename(e, name) }),
+                    modifier = Modifier.weight(1f, fill = false)
+                        .onFocusChanged { if (!it.isFocused && name.isNotBlank() && name != e.name) actions.onRename(e, name) }
+                        .semantics { contentDescription = "Preset name" },
+                )
+                if (e.open) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Lime.copy(alpha = 0.4f), RoundedCornerShape(50))
+                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                    ) { Text("Open", style = T.Label.copy(fontSize = 10.sp, color = C.Lime, letterSpacing = 0.04.sp)) }
+                }
+            }
+            Text(
+                "${if (e.kind == Mode.Single) "Clicker" else "Sequence"} · ${e.detail} · ${relativeTime(e.updatedAt, now)}",
+                style = T.Body.copy(fontSize = 12.sp, color = C.TextMuted),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
         }
+        SmallIcon(Glyph.Copy, "Duplicate ${e.name}") { actions.onDuplicate(e) }
+        SmallIcon(Glyph.Trash, "Delete ${e.name}", danger = true) { actions.onDelete(e) }
+        Spacer(Modifier.width(2.dp))
+        val bShape = RoundedCornerShape(10.dp)
         Box(
-            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDelete)
-                .semantics { contentDescription = "Delete ${p.name}" },
+            Modifier.heightIn(min = 40.dp).clip(bShape).border(1.dp, C.Violet500.copy(alpha = 0.55f), bShape)
+                .clickable(role = Role.Button) { actions.onLoad(e) }
+                .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Trash, C.TextMuted, size = 18.dp) }
+        ) { Text(if (e.open) "Go to" else "Load", style = T.Body.copy(fontSize = 13.sp, color = C.Violet300, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) }
     }
 }
 

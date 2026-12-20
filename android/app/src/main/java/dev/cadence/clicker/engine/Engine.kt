@@ -43,8 +43,10 @@ class Engine(
     private var job: Job? = null
     val isActive: Boolean get() = job?.isActive == true
 
-    fun start(config: ClickConfig) {
+    fun start(raw: ClickConfig) {
         if (isActive) return
+        // Single mode runs its own target and stop rule, never the sequence's.
+        val config = raw.effective()
         val targets = activeTargets(config)
         if (targets.isEmpty()) return
         job = scope.launch { run(config, targets) }
@@ -112,5 +114,4 @@ class Engine(
         else dev.cadence.clicker.model.StopKind.Never
 }
 
-fun activeTargets(config: ClickConfig): List<Target> =
-    if (config.mode == Mode.Single) config.targets.take(1) else config.targets
+fun activeTargets(config: ClickConfig): List<Target> = config.activeTargets
