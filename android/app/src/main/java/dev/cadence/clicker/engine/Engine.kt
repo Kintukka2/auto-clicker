@@ -71,12 +71,11 @@ class Engine(
             val recent = ArrayDeque<Long>()
             var clicks = 0L
             var cycles = 0L
-            val h = config.humanize
 
             outer@ while (coroutineContext.isActive) {
                 for ((i, t) in targets.withIndex()) {
-                    val (x, y) = Humanize.point(t.x, t.y, h, random)
-                    val (ex, ey) = Humanize.point(t.endX, t.endY, h, random)
+                    val (x, y) = Humanize.point(t.x, t.y, config.driftPx, random)
+                    val (ex, ey) = Humanize.point(t.endX, t.endY, config.driftPx, random)
                     val duration = when (t.action) {
                         ActionType.Tap -> TAP_MS
                         ActionType.LongPress, ActionType.Swipe -> t.durationMs.coerceAtLeast(50)
@@ -93,7 +92,7 @@ class Engine(
                     stats.value = RunStats(clicks, cycles, elapsed, rate)
 
                     val wait = if (config.mode == Mode.Single) config.intervalMs else t.delayAfterMs
-                    delay(Humanize.interval(wait, h, random))
+                    delay(Humanize.interval(wait, config.timingPct, random))
                     if (StopRules.shouldStop(config.copy(stopKind = timeOnly(config)), cycles, clock() - start)) break@outer
                 }
                 cycles++

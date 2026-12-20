@@ -46,6 +46,7 @@ import dev.cadence.clicker.ui.overlay.ControlBar
 import dev.cadence.clicker.ui.theme.CadenceTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -137,10 +138,13 @@ class OverlayController(
         barParams = params
         rebuildMarkers(config.config.value)
 
-        // Rebuild markers when the set of visible targets changes shape (count, mode, actions).
+        // Rebuild markers when the set of visible targets changes shape (count, mode, actions)
+        // or when steps gain/lose their "new" mark.
         jobs += scope.launch {
             config.config
-                .map { c -> c.mode to activeTargets(c).map { it.action } }
+                .map { c -> Triple(c.mode, activeTargets(c).map { it.action }, activeTargets(c).map { it.id }) }
+                .distinctUntilChanged()
+                .combine(LiveState.newIds) { shape, ids -> shape to ids }
                 .distinctUntilChanged()
                 .collect { rebuildMarkers(config.config.value) }
         }
@@ -185,19 +189,22 @@ class OverlayController(
 
     private fun addTarget() {
         val s = screenSize()
-        val n = config.config.value.targets.size
+        val before = config.config.value
+        val n = before.targets.size
         val off = dp(40) * (n % 5)
-        config.update {
-            it.copy(
-                mode = Mode.Sequence,
-                targets = it.targets + Target(s.x / 2f - dp(80) + off, s.y / 2f - dp(80) + off),
-            )
-        }
+        val target = Target(s.x / 2f - dp(80) + off, s.y / 2f - dp(80) + off)
+        // Steps added to a saved sequence are marked new until it is saved or left.
+        if (before.savedId != null) LiveState.newIds.value = LiveState.newIds.value + target.id
+        config.update { it.copy(mode = Mode.Sequence, targets = it.targets + target) }
         bar?.let { haptic(it) }
     }
 
     private fun removeLastTarget() {
+        val last = config.config.value.targets.lastOrNull()
         config.update { c -> if (c.targets.size <= 1) c else c.copy(targets = c.targets.dropLast(1)) }
+        if (last != null && config.config.value.targets.none { it.id == last.id }) {
+            LiveState.newIds.value = LiveState.newIds.value - last.id
+        }
     }
 
     private fun moveBar(dx: Float, dy: Float) {
@@ -214,10 +221,12 @@ class OverlayController(
         val size = dp(56)
         val half = size / 2
         val numbered = cfg.mode == Mode.Sequence
+        val fresh = LiveState.newIds.value
         activeTargets(cfg).forEachIndexed { i, t ->
-            addMarker(i, false, t.x, t.y, if (numbered) "${i + 1}" else "", size, half)
+            val isNew = t.id in fresh
+            addMarker(i, false, t.x, t.y, if (numbered) "${i + 1}" else "", size, half, isNew)
             if (t.action == ActionType.Swipe) {
-                addMarker(i, true, t.endX, t.endY, if (numbered) "${i + 1}" else "", size, half)
+                addMarker(i, true, t.endX, t.endY, if (numbered) "${i + 1}" else "", size, half, isNew)
             }
         }
         // Keep the bar above the markers.
@@ -226,9 +235,9 @@ class OverlayController(
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun addMarker(index: Int, isEnd: Boolean, cx: Float, cy: Float, label: String, size: Int, half: Int) {
+    private fun addMarker(index: Int, isEnd: Boolean, cx: Float, cy: Float, label: String, size: Int, half: Int, isNew: Boolean) {
         val params = baseParams(size, size, (cx - half).roundToInt(), (cy - half).roundToInt())
-        val view = MarkerView(service, label, isEnd)
+        val view = MarkerView(service, label, isEnd, isNew)
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -293,8 +302,8 @@ class OverlayController(
     }
 }
 
-/** Numbered crosshair circle. Ember flash when its target fires. */
-class MarkerView(context: Context, private val label: String, private val isEnd: Boolean) : View(context) {
+/** Numbered crosshair circle. Ember flash when its target fires; ember ring when newly added. */
+class MarkerView(context: Context, private val label: String, private val isEnd: Boolean, private val isNew: Boolean = false) : View(context) {
     private val d = resources.displayMetrics.density
     private val violet = Color.parseColor("#7B5CF0")
     private val lavender = Color.parseColor("#ADA0F5")
@@ -316,7 +325,7 @@ class MarkerView(context: Context, private val label: String, private val isEnd:
         set(value) { field = value; invalidate() }
 
     init {
-        contentDescription = if (label.isEmpty()) "Target" else "Target $label"
+        contentDescription = (if (label.isEmpty()) "Target" else "Target $label") + if (isNew) ", new" else ""
     }
 
     fun flash() {
@@ -337,7 +346,8 @@ class MarkerView(context: Context, private val label: String, private val isEnd:
         val cx = width / 2f
         val cy = height / 2f
         val r = width / 2f - 3 * d
-        val ring = mix(if (isEnd) lavender else violet, ember, heat)
+        val base = if (isNew) ember else if (isEnd) lavender else violet
+        val ring = mix(base, ember, heat)
         val scale = if (lifted) 1.08f else 1f
 
         // Halo
@@ -359,6 +369,12 @@ class MarkerView(context: Context, private val label: String, private val isEnd:
         canvas.drawLine(cx + inner, cy, cx + outer, cy, stroke)
         canvas.drawLine(cx, cy - outer, cx, cy - inner, stroke)
         canvas.drawLine(cx, cy + inner, cx, cy + outer, stroke)
+        // New-step badge
+        if (isNew && !isEnd) {
+            fill.color = ember
+            fill.alpha = 255
+            canvas.drawCircle(cx + r * 0.68f, cy - r * 0.68f, 4 * d, fill)
+        }
         // Center
         if (label.isEmpty()) {
             fill.color = Color.parseColor("#F5F4F4")

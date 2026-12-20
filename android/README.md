@@ -14,9 +14,17 @@ A tap automator for your phone. Native Kotlin + Jetpack Compose, no ads, no trac
 - Drag the crosshair onto the spot. Drag the bar by its logo.
 - Press play. After the start delay, Cadence taps until you stop it.
 - **Sequence** mode: tap **+** on the bar to add numbered targets. On Home, set each one to Tap, Hold or Swipe and how long to wait after it. Swipe targets get a second dashed marker for the end point.
-- **Humanize** varies each delay by up to ±40 % and each tap position by up to 12 px.
+- **Timing variation** (exact to ±50 % of each delay) and **Position drift** (exact to 20 screen pixels) are separate sliders, so taps can hit the same pixel with loose timing, or the reverse. Settings from 1.0's single Humanize slider are converted on first launch.
+- **Sequences have names.** In Sequence mode the header shows the name (tap to edit), an orange dot when there are unsaved changes, and these controls:
+  - **Saved:** load, duplicate or delete a saved sequence, or start a **New sequence**.
+  - **Save** and **Save as**.
+
+  New sequences are named `New-SequenceN`, one past the highest number saved. Loading over unsaved changes, starting a new sequence, or deleting all show **Undo**. A sequence you had in 1.0 is saved as `New-Sequence1`.
+- **New steps are marked.** Taps you add from the floating bar to a saved sequence get an orange border and a **NEW** tag in the step list, plus an orange ring and dot on their on-screen marker. The marks clear when you save, open another sequence, or leave Home.
+- **Screen glow.** While a run or its countdown is active, a faint orange edge glows around the screen. Taps pass straight through it. Turn it off under Setup → Preferences.
+- Start always uses the targets and settings on screen at the moment you press it.
 - **Stop** rules: never, after N taps/cycles, or after a set time.
-- **Presets** save everything, including target positions.
+- **Presets** save everything, including target positions. Loading a preset never writes over a saved sequence. It opens as an unsaved copy, with Undo.
 
 ### Ways to stop
 - Stop on the floating bar

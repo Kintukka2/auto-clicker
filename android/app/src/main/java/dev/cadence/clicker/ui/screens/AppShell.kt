@@ -53,6 +53,7 @@ fun AppShell(
     tab: Tab,
     onTab: (Tab) -> Unit,
     setupNeeded: Boolean,
+    snackbar: @Composable () -> Unit = {},
     content: @Composable (Tab) -> Unit,
 ) {
     Box(
@@ -93,6 +94,11 @@ fun AppShell(
             }
             BottomNav(tab, onTab, setupNeeded)
         }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 16.dp, end = 16.dp, bottom = 86.dp),
+        ) { snackbar() }
     }
 }
 

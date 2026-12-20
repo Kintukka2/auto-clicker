@@ -19,6 +19,7 @@ import dev.cadence.clicker.model.Mode
 import dev.cadence.clicker.model.Preset
 import dev.cadence.clicker.model.RunStats
 import dev.cadence.clicker.model.RunStatus
+import dev.cadence.clicker.model.SavedSequence
 import dev.cadence.clicker.model.StopKind
 import dev.cadence.clicker.model.Target
 import dev.cadence.clicker.ui.overlay.ControlBar
@@ -26,7 +27,11 @@ import dev.cadence.clicker.ui.screens.AppShell
 import dev.cadence.clicker.ui.screens.HomeContent
 import dev.cadence.clicker.ui.screens.PresetsContent
 import dev.cadence.clicker.ui.screens.SetupContent
+import dev.cadence.clicker.ui.screens.SaveAsDialogContent
 import dev.cadence.clicker.ui.screens.Tab
+import dev.cadence.clicker.service.GlowView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.fillMaxWidth
 import dev.cadence.clicker.ui.theme.C
 import dev.cadence.clicker.ui.theme.CadenceTheme
 import org.junit.Test
@@ -45,7 +50,8 @@ class ScreenshotTest {
 
     private val sequence = ClickConfig(
         mode = Mode.Sequence,
-        humanize = 35,
+        timingPct = 14,
+        driftPx = 4,
         stopKind = StopKind.AfterCycles,
         stopCycles = 250,
         targets = listOf(
@@ -53,6 +59,24 @@ class ScreenshotTest {
             Target(700f, 1300f, ActionType.Swipe, delayAfterMs = 500, durationMs = 300),
             Target(540f, 1800f, ActionType.LongPress, delayAfterMs = 1000, durationMs = 800),
         ),
+        sequenceName = "Daily rewards",
+        savedId = "s1",
+    )
+
+    private val now = 1_766_200_000_000L
+    private val saved = listOf(
+        SavedSequence("s1", "Daily rewards", sequence.targets, updatedAt = now - 3 * 60_000),
+        SavedSequence("s2", "New-Sequence2", sequence.targets.take(2), updatedAt = now - 2 * 3_600_000),
+        SavedSequence("s3", "Card picker", sequence.targets.take(1), updatedAt = now - 3 * 86_400_000L),
+    )
+
+    /** The sequence after two taps were added from the floating bar. */
+    private val grown = sequence.copy(
+        targets = sequence.targets + listOf(
+            Target(820f, 600f, ActionType.Tap, delayAfterMs = 300, id = "n1"),
+            Target(260f, 1500f, ActionType.Tap, delayAfterMs = 300, id = "n2"),
+        ),
+        dirty = true,
     )
 
     @Composable
@@ -63,7 +87,7 @@ class ScreenshotTest {
     @Test fun homeReady() = captureRoboImage("$OUT/android-home.png") {
         Shell(Tab.Home) {
             HomeContent(
-                ClickConfig(intervalMs = 100, humanize = 20), RunStatus.Ready,
+                ClickConfig(intervalMs = 100, timingPct = 8, driftPx = 2), RunStatus.Ready,
                 RunStats(clicks = 1284, elapsedMs = 128_400, liveRate = 0.0), overlayShown = false, {}, {}, {},
             )
         }
@@ -72,7 +96,7 @@ class ScreenshotTest {
     @Test fun homeRunning() = captureRoboImage("$OUT/android-home-running.png") {
         Shell(Tab.Home) {
             HomeContent(
-                ClickConfig(intervalMs = 50, humanize = 20), RunStatus.Running,
+                ClickConfig(intervalMs = 50, timingPct = 8, driftPx = 2), RunStatus.Running,
                 RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {}, {},
             )
         }
@@ -83,6 +107,49 @@ class ScreenshotTest {
         Shell(Tab.Home) {
             HomeContent(sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {}, {})
         }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h2300dp-night-xxhdpi")
+    fun homeSequenceNewSteps() = captureRoboImage("$OUT/android-sequence-new-steps.png") {
+        Shell(Tab.Home) {
+            HomeContent(
+                grown, RunStatus.Ready, RunStats(), overlayShown = true, {}, {}, {},
+                library = saved, newIds = setOf("n1", "n2"),
+            )
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1250dp-night-xxhdpi")
+    fun homeSequenceLibrary() = captureRoboImage("$OUT/android-sequence-library.png") {
+        Shell(Tab.Home) {
+            HomeContent(
+                sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {}, {},
+                library = saved, libraryOpenInitially = true,
+            )
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h520dp-night-xxhdpi")
+    fun saveAsDialog() = captureRoboImage("$OUT/android-save-as.png") {
+        CadenceTheme(reducedMotion = true) {
+            Box(Modifier.fillMaxSize().background(Color(0xCC07060A)), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(24.dp).fillMaxWidth()) {
+                    SaveAsDialogContent("Daily rewards copy", {}, {}, focus = false)
+                }
+            }
+        }
+    }
+
+    @Test fun screenGlow() = captureRoboImage("$OUT/android-screen-glow.png") {
+        Shell(Tab.Home) {
+            Box {
+                HomeContent(
+                    ClickConfig(intervalMs = 50, timingPct = 8, driftPx = 2), RunStatus.Running,
+                    RunStats(clicks = 4821, elapsedMs = 83_000, liveRate = 17.2), overlayShown = true, {}, {}, {},
+                )
+            }
+        }
+        AndroidView(factory = { GlowView(it) }, modifier = Modifier.fillMaxSize())
     }
 
     @Test fun setup() = captureRoboImage("$OUT/android-setup.png") {
@@ -102,7 +169,7 @@ class ScreenshotTest {
             PresetsContent(
                 presets = listOf(
                     Preset("Daily rewards", sequence, savedAt = 1_766_200_000_000),
-                    Preset("Idle farm", ClickConfig(intervalMs = 50, humanize = 15), savedAt = 1_766_100_000_000),
+                    Preset("Idle farm", ClickConfig(intervalMs = 50, timingPct = 6), savedAt = 1_766_100_000_000),
                     Preset("Slow and steady", ClickConfig(intervalMs = 2000, stopKind = StopKind.AfterSeconds, stopSeconds = 1800), savedAt = 1_766_000_000_000),
                 ),
                 draftName = "", onDraftName = {}, onSave = {}, onLoad = {}, onDelete = {},

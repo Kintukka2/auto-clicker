@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -41,7 +43,9 @@ import dev.cadence.clicker.model.ClickConfig
 import dev.cadence.clicker.model.Mode
 import dev.cadence.clicker.model.RunStats
 import dev.cadence.clicker.model.RunStatus
+import dev.cadence.clicker.model.SavedSequence
 import dev.cadence.clicker.model.StopKind
+import dev.cadence.clicker.model.Target
 import dev.cadence.clicker.ui.components.CadenceMark
 import dev.cadence.clicker.ui.components.CadenceSlider
 import dev.cadence.clicker.ui.components.ChipRow
@@ -71,6 +75,10 @@ fun HomeContent(
     onConfig: ((ClickConfig) -> ClickConfig) -> Unit,
     onSavePreset: () -> Unit,
     modifier: Modifier = Modifier,
+    library: List<SavedSequence> = emptyList(),
+    newIds: Set<String> = emptySet(),
+    sequenceActions: SequenceActions = SequenceActions(),
+    libraryOpenInitially: Boolean = false,
 ) {
     val running = status == RunStatus.Running || status is RunStatus.Countdown
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -115,6 +123,15 @@ fun HomeContent(
 
         Spacer(Modifier.height(12.dp))
 
+        // Sequence name, saved list, Save / Save as
+        AnimatedVisibility(
+            visible = config.mode == Mode.Sequence,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            SequenceHeader(config, library, sequenceActions, Modifier.padding(bottom = 12.dp), libraryOpenInitially)
+        }
+
         // Mode
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
@@ -137,10 +154,23 @@ fun HomeContent(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) {
-                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val added = config.targets.count { it.id in newIds }
+                        if (added > 0) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(C.Ember))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "$added new step${if (added == 1) "" else "s"}. Save to keep ${if (added == 1) "it" else "them"}.",
+                                    style = T.Body.copy(color = C.Ember, fontSize = 13.sp),
+                                )
+                            }
+                        }
                         config.targets.forEachIndexed { i, t ->
                             TargetRow(
                                 index = i,
+                                target = t,
+                                isNew = t.id in newIds,
                                 action = t.action,
                                 delayMs = t.delayAfterMs,
                                 durationMs = t.durationMs,
@@ -183,19 +213,37 @@ fun HomeContent(
             }
         }
 
-        // Humanize
+        // Feel: timing variation and position drift, set separately
         GlassCard(Modifier.fillMaxWidth()) {
             Column {
-                SectionLabel("Humanize") { Text("${config.humanize}%", style = T.Mono.copy(color = C.Violet300)) }
+                SectionLabel("Timing variation") {
+                    Text(if (config.timingPct == 0) "Exact" else "±${config.timingPct}%", style = T.Mono.copy(color = C.Violet300))
+                }
                 CadenceSlider(
-                    value = config.humanize / 100f,
-                    onChange = { v -> onConfig { it.copy(humanize = (v * 100).toInt()) } },
+                    value = config.timingPct / Humanize.MAX_TIMING_PCT.toFloat(),
+                    onChange = { v -> onConfig { it.copy(timingPct = Math.round(v * Humanize.MAX_TIMING_PCT)) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val base = if (config.mode == Mode.Single) config.intervalMs else (config.targets.firstOrNull()?.delayAfterMs ?: 250)
                 Text(
-                    if (config.humanize == 0) "Off. Every tap lands on the same pixel at the same beat."
-                    else "Varies timing by ±${Humanize.intervalSpreadMs(base, config.humanize)} ms and position by up to ${"%.0f".format(Humanize.positionRadiusPx(config.humanize))} px.",
+                    if (config.timingPct == 0) "Every delay is exactly as set."
+                    else "Each delay lands within ${config.timingPct}% either side, about ±${Humanize.intervalSpreadMs(base, config.timingPct)} ms here.",
+                    style = T.BodyMuted,
+                )
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(C.Hairline))
+                Spacer(Modifier.height(16.dp))
+                SectionLabel("Position drift") {
+                    Text(if (config.driftPx == 0) "Exact" else "${config.driftPx} px", style = T.Mono.copy(color = C.Violet300))
+                }
+                CadenceSlider(
+                    value = config.driftPx / Humanize.MAX_DRIFT_PX.toFloat(),
+                    onChange = { v -> onConfig { it.copy(driftPx = Math.round(v * Humanize.MAX_DRIFT_PX)) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    if (config.driftPx == 0) "Every tap hits the exact pixel."
+                    else "Taps land up to ${config.driftPx} screen pixels from the target.",
                     style = T.BodyMuted,
                 )
             }
@@ -257,6 +305,8 @@ private fun Divider() {
 @Composable
 private fun TargetRow(
     index: Int,
+    target: Target,
+    isNew: Boolean,
     action: ActionType,
     delayMs: Long,
     durationMs: Long,
@@ -265,20 +315,27 @@ private fun TargetRow(
     onDuration: (Long) -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(C.Surface2)
-            .border(1.dp, C.Hairline, shape)
-            .padding(12.dp),
+            .background(if (isNew) C.Ember.copy(alpha = 0.06f) else C.Surface2)
+            .border(1.dp, if (isNew) C.Ember.copy(alpha = 0.7f) else C.Hairline, shape)
+            .padding(12.dp)
+            .semantics(mergeDescendants = false) { if (isNew) contentDescription = "Step ${index + 1}, new" },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(28.dp).clip(CircleShape).border(1.5.dp, C.Violet500, CircleShape),
+                Modifier.size(28.dp).clip(CircleShape).border(1.5.dp, if (isNew) C.Ember else C.Violet500, CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Text("${index + 1}", style = T.Mono.copy(fontSize = 12.sp)) }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${target.x.toInt()}, ${target.y.toInt()}",
+                style = T.Mono.copy(fontSize = 12.sp, color = C.TextMuted),
+                modifier = Modifier.width(78.dp),
+            )
             Segmented(
                 options = ActionType.entries,
                 selected = action,
@@ -298,6 +355,15 @@ private fun TargetRow(
                 MiniStepper("$durationMs ms", { onDuration((durationMs - 100).coerceAtLeast(100)) }, { onDuration((durationMs + 100).coerceAtMost(10_000)) })
             }
         }
+    }
+    if (isNew) {
+        Box(
+            Modifier.align(Alignment.TopEnd).offset(x = (-14).dp, y = (-8).dp)
+                .clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A1A16))
+                .border(1.dp, C.Ember.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        ) { Text("NEW", style = T.Label.copy(fontSize = 9.sp, color = C.Ember, letterSpacing = 0.1.sp)) }
+    }
     }
 }
 

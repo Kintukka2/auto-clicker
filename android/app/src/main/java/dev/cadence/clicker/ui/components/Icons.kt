@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Minimal line icons drawn on a 24-unit grid, 1.75 stroke. No icon font needed. */
-enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume }
+enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume, Copy, Save, Library, FilePlus, Sparkle }
 
 @Composable
 fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
@@ -65,6 +65,24 @@ fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20
                 line(21f, 10.5f, 21f, 13.5f)
                 drawRoundRect(tint, Offset(6f * u, 10f * u), Size(7f * u, 4f * u), CornerRadius(0.8f * u))
             }
+            Glyph.Copy -> {
+                drawRoundRect(tint, Offset(8.5f * u, 8.5f * u), Size(11f * u, 11f * u), CornerRadius(2f * u), style = s)
+                drawPath(p(15.5f, 8.5f, 15.5f, 5.5f, 4.5f, 5.5f, 4.5f, 15.5f, 8.5f, 15.5f), tint, style = s)
+            }
+            Glyph.Save -> {
+                drawPath(p(5f, 4.5f, 16f, 4.5f, 19.5f, 8f, 19.5f, 19.5f, 5f, 19.5f, close = true), tint, style = s)
+                drawPath(p(8f, 4.5f, 8f, 9f, 15f, 9f, 15f, 4.5f), tint, style = s)
+                drawRoundRect(tint, Offset(8f * u, 13f * u), Size(8.5f * u, 6.5f * u), CornerRadius(1f * u), style = s)
+            }
+            Glyph.Library -> {
+                line(5f, 5f, 5f, 19f); line(9f, 5f, 9f, 19f)
+                drawPath(p(12.5f, 6f, 15.5f, 5.2f, 19.5f, 18.6f, 16.5f, 19.4f, close = true), tint, style = s)
+            }
+            Glyph.FilePlus -> {
+                drawPath(p(6f, 3.5f, 14f, 3.5f, 18.5f, 8f, 18.5f, 20.5f, 6f, 20.5f, close = true), tint, style = s)
+                line(12.25f, 10.5f, 12.25f, 16.5f); line(9.25f, 13.5f, 15.25f, 13.5f)
+            }
+            Glyph.Sparkle -> drawPath(p(12f, 3.5f, 13.8f, 10.2f, 20.5f, 12f, 13.8f, 13.8f, 12f, 20.5f, 10.2f, 13.8f, 3.5f, 12f, 10.2f, 10.2f, close = true), tint)
             Glyph.Volume -> {
                 drawPath(p(4f, 9.5f, 8f, 9.5f, 12.5f, 5.5f, 12.5f, 18.5f, 8f, 14.5f, 4f, 14.5f, close = true), tint, style = s)
                 line(16f, 12f, 20f, 12f)

@@ -1,5 +1,6 @@
 package dev.cadence.clicker
 
+import dev.cadence.clicker.data.SequenceNames
 import dev.cadence.clicker.engine.Humanize
 import dev.cadence.clicker.engine.StopRules
 import dev.cadence.clicker.model.ClickConfig
@@ -16,7 +17,7 @@ import kotlin.random.Random
 
 class EngineMathTest {
 
-    @Test fun `humanize off leaves interval and point untouched`() {
+    @Test fun `exact timing and drift leave interval and point untouched`() {
         val r = Random(1)
         repeat(100) {
             assertEquals(100L, Humanize.interval(100, 0, r))
@@ -24,32 +25,66 @@ class EngineMathTest {
         }
     }
 
-    @Test fun `interval jitter stays inside plus minus 40 percent at full humanize`() {
+    @Test fun `timing variation stays inside its band`() {
         val r = Random(7)
-        val seen = (1..5000).map { Humanize.interval(1000, 100, r) }
+        val seen = (1..5000).map { Humanize.interval(1000, 40, r) }
         assertTrue(seen.all { it in 600L..1400L })
         assertTrue("spread is used", seen.min() < 650 && seen.max() > 1350)
     }
 
-    @Test fun `interval jitter scales with humanize level`() {
-        assertEquals(200L, Humanize.intervalSpreadMs(1000, 50))
+    @Test fun `timing spread is a percent of the delay and is capped at 50`() {
+        assertEquals(200L, Humanize.intervalSpreadMs(1000, 20))
         assertEquals(0L, Humanize.intervalSpreadMs(1000, 0))
-        assertEquals(400L, Humanize.intervalSpreadMs(1000, 150)) // clamped to 100 %
+        assertEquals(500L, Humanize.intervalSpreadMs(1000, 150))
     }
 
     @Test fun `interval never drops below the floor`() {
         val r = Random(3)
-        repeat(2000) { assertTrue(Humanize.interval(10, 100, r) >= Humanize.MIN_INTERVAL_MS) }
+        repeat(2000) { assertTrue(Humanize.interval(10, 50, r) >= Humanize.MIN_INTERVAL_MS) }
         assertEquals(Humanize.MIN_INTERVAL_MS, Humanize.interval(0, 0, r))
     }
 
-    @Test fun `position jitter stays inside the radius`() {
+    @Test fun `drift stays inside its radius and is independent of timing`() {
         val r = Random(11)
         repeat(5000) {
-            val (x, y) = Humanize.point(500f, 500f, 100, r)
-            assertTrue(hypot(x - 500.0, y - 500.0) <= 12.0001)
+            val (x, y) = Humanize.point(500f, 500f, 8, r)
+            assertTrue(hypot(x - 500.0, y - 500.0) <= 8.0001)
         }
-        assertEquals(6f, Humanize.positionRadiusPx(50), 0.0001f)
+        repeat(500) {
+            val (x, y) = Humanize.point(500f, 500f, 99, r) // capped at 20 px
+            assertTrue(hypot(x - 500.0, y - 500.0) <= 20.0001)
+        }
+    }
+
+    @Test fun `old humanize setting migrates to timing and drift`() {
+        val old = ClickConfig(humanize = 50).migrated()
+        assertEquals(20, old.timingPct)
+        assertEquals(6, old.driftPx)
+        assertEquals(null, old.humanize)
+        val untouched = ClickConfig(timingPct = 5, driftPx = 2)
+        assertEquals(untouched, untouched.migrated())
+    }
+
+    @Test fun `old json without the new fields still loads`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val c = json.decodeFromString(ClickConfig.serializer(), """{"mode":"Sequence","humanize":25,"targets":[{"x":1.0,"y":2.0}]}""").migrated()
+        assertEquals(10, c.timingPct)
+        assertEquals(3, c.driftPx)
+        assertEquals(1, c.targets.size)
+        assertTrue(c.targets[0].id.isNotEmpty())
+    }
+
+    @Test fun `auto names count up from the highest saved`() {
+        assertEquals("New-Sequence1", SequenceNames.nextAutoName(emptyList()))
+        assertEquals("New-Sequence4", SequenceNames.nextAutoName(listOf("New-Sequence1", "New-Sequence3", "Daily")))
+        assertEquals("New-Sequence11", SequenceNames.nextAutoName(listOf("New-Sequence10", "New-Sequence2")))
+    }
+
+    @Test fun `unique names add a counter`() {
+        assertEquals("Daily", SequenceNames.uniqueName(listOf("Other"), "Daily"))
+        assertEquals("Daily (2)", SequenceNames.uniqueName(listOf("Daily"), "Daily"))
+        assertEquals("Daily (3)", SequenceNames.uniqueName(listOf("Daily", "Daily (2)"), "Daily (2)"))
+        assertEquals("Untitled", SequenceNames.uniqueName(emptyList(), "  "))
     }
 
     @Test fun `stop rules`() {
