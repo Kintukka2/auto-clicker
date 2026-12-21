@@ -60,7 +60,7 @@ import dev.cadence.clicker.ui.theme.T
 import kotlin.math.cos
 import kotlin.math.sin
 
-val PanelShape = RoundedCornerShape(16.dp)
+val PanelShape = RoundedCornerShape(20.dp)
 val ControlShape = RoundedCornerShape(10.dp)
 
 /** Glass panel: faint white fill, hairline border, soft top highlight. */
@@ -164,6 +164,10 @@ fun CoreButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 208.dp,
+    /** Home shows its hint under the circle instead; the subtitle then only goes to TalkBack. */
+    showSubtitle: Boolean = true,
+    /** Halo box size relative to the circle. */
+    haloScale: Float = 1.45f,
 ) {
     val reduced = LocalReducedMotion.current
     val interaction = remember { MutableInteractionSource() }
@@ -187,7 +191,7 @@ fun CoreButton(
 
     Box(
         modifier
-            .size(size * 1.45f)
+            .size(size * haloScale)
             .drawBehind {
                 // Halo
                 drawCircle(
@@ -234,8 +238,10 @@ fun CoreButton(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(title, style = T.Display.copy(fontSize = 34.sp), textAlign = TextAlign.Center)
-                Spacer(Modifier.height(4.dp))
-                Text(subtitle, style = T.BodyMuted, textAlign = TextAlign.Center, modifier = Modifier.width(size * 0.74f))
+                if (showSubtitle) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(subtitle, style = T.BodyMuted, textAlign = TextAlign.Center, modifier = Modifier.width(size * 0.74f))
+                }
             }
         }
     }
@@ -268,7 +274,7 @@ fun <T> Segmented(
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(bg)
                     .border(1.dp, border, RoundedCornerShape(8.dp))
@@ -298,7 +304,7 @@ fun ChipRow(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(44.dp)
                     .clip(CircleShape)
                     .background(bg)
                     .border(1.dp, border, CircleShape)
@@ -313,14 +319,14 @@ fun ChipRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CadenceSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, steps: Int = 0, range: ClosedFloatingPointRange<Float> = 0f..1f) {
+fun CadenceSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier, steps: Int = 0, range: ClosedFloatingPointRange<Float> = 0f..1f, label: String = "Slider") {
     val interaction = remember { MutableInteractionSource() }
     Slider(
         value = value,
         onValueChange = onChange,
         valueRange = range,
         steps = steps,
-        modifier = modifier.semantics { contentDescription = "Humanize" },
+        modifier = modifier.semantics { contentDescription = label },
         interactionSource = interaction,
         thumb = {
             Box(

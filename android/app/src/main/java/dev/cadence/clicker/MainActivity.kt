@@ -59,6 +59,10 @@ import dev.cadence.clicker.ui.screens.HomeContent
 import dev.cadence.clicker.ui.screens.PresetsContent
 import dev.cadence.clicker.ui.screens.SetupContent
 import dev.cadence.clicker.ui.screens.Tab
+import dev.cadence.clicker.ui.screens.StepSheetContent
+import dev.cadence.clicker.ui.overlay.EditorEvent
+import dev.cadence.clicker.ui.overlay.openEditor
+import dev.cadence.clicker.ui.overlay.reduce
 import dev.cadence.clicker.ui.theme.CadenceTheme
 
 class MainActivity : ComponentActivity() {
@@ -201,6 +205,16 @@ class MainActivity : ComponentActivity() {
             val unrestricted by batteryUnrestricted
             var tab by remember { mutableStateOf(Tab.Home) }
             val view = LocalView.current
+            /** Step being edited in the bottom sheet, or null. */
+            var sheetIndex by remember { mutableStateOf<Int?>(null) }
+
+            /** Open the floating controls (or send the user to Setup if the service is off). */
+            fun onScreen(record: Boolean) {
+                val svc = ClickerAccessibilityService.instance
+                if (!enabled || svc == null) { tab = Tab.Setup; return }
+                if (record) svc.recordOnScreen() else svc.showOverlay()
+                moveTaskToBack(true)
+            }
 
             // If the system says the service is on but it hasn't connected yet, still show Off.
             val effectiveStatus = if (!enabled) RunStatus.Off else status
@@ -251,6 +265,9 @@ class MainActivity : ComponentActivity() {
                             newIds = newIds,
                             sequenceActions = seqActions,
                             clickerActions = clickerActions,
+                            onEditOnScreen = { onScreen(record = false) },
+                            onRecordOnScreen = { onScreen(record = true) },
+                            onEditStep = { sheetIndex = it },
                         )
                         Tab.Presets -> PresetsContent(
                             entries = presetEntries,
@@ -288,6 +305,27 @@ class MainActivity : ComponentActivity() {
                             },
                             screenGlow = glowOn,
                             onScreenGlow = { appSettings.setScreenGlow(it) },
+                        )
+                    }
+                }
+                sheetIndex?.let { idx ->
+                    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                    androidx.compose.material3.ModalBottomSheet(
+                        onDismissRequest = { sheetIndex = null },
+                        containerColor = C.Surface,
+                        contentColor = C.Text,
+                        scrimColor = androidx.compose.ui.graphics.Color(0x99000000),
+                    ) {
+                        StepSheetContent(
+                            config = config,
+                            index = idx,
+                            onEvent = { ev -> configRepo.update { c -> openEditor(c, idx).reduce(ev).current } },
+                            onDone = { sheetIndex = null },
+                            onDelete = {
+                                configRepo.update { c -> openEditor(c, idx).reduce(EditorEvent.Delete).current }
+                                sheetIndex = null
+                            },
+                            onAimOnScreen = { sheetIndex = null; onScreen(record = false) },
                         )
                     }
                 }

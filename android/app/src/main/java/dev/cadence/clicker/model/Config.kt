@@ -29,6 +29,10 @@ data class Target(
     val endY: Float = y - 300f,
     /** Stable id, used to mark steps that were just added. */
     val id: String = newId(),
+    /** Run this step this many times in a row before moving on (each followed by its wait). */
+    val repetitions: Int = 1,
+    /** Press length of a Tap, in ms. */
+    val tapMs: Long = 8,
 )
 
 @Serializable

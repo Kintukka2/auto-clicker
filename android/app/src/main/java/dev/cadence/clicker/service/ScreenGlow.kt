@@ -20,7 +20,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
  * full-screen accessibility overlay that can't be touched or focused, so every tap —
  * yours and Cadence's — goes straight through to the app underneath.
  */
-class ScreenGlow(private val context: Context) {
+class ScreenGlow(private val context: Context, private val color: Int = Color.parseColor("#FF8A36")) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private var view: GlowView? = null
 
@@ -45,7 +45,7 @@ class ScreenGlow(private val context: Context) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        val v = GlowView(context)
+        val v = GlowView(context, color)
         runCatching { wm.addView(v, params) }.onSuccess { view = v }
     }
 
@@ -58,16 +58,15 @@ class ScreenGlow(private val context: Context) {
     }
 }
 
-/** Draws a soft ember band on all four edges, breathing slowly. */
-class GlowView(context: Context) : View(context) {
+/** Draws a soft band in [color] on all four edges, breathing slowly. */
+class GlowView(context: Context, private val color: Int = Color.parseColor("#FF8A36")) : View(context) {
     private val d = resources.displayMetrics.density
-    private val ember = Color.parseColor("#FF8A36")
     private val band = 18 * d
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * d
-        color = ember
+        color = this@GlowView.color
     }
     private var level = 0.7f
     private val pulse = ValueAnimator.ofFloat(0.55f, 1f).apply {
@@ -89,7 +88,7 @@ class GlowView(context: Context) : View(context) {
     fun stop() = pulse.cancel()
 
     private fun edge(x0: Float, y0: Float, x1: Float, y1: Float) =
-        LinearGradient(x0, y0, x1, y1, Color.argb((70 * level).toInt(), 255, 138, 54), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        LinearGradient(x0, y0, x1, y1, Color.argb((70 * level).toInt(), Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()

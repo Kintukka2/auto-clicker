@@ -25,7 +25,8 @@ object C {
     val HairlineStrong = Color(0x24FFFFFF)
     val Text = Color(0xFFF5F4F4)
     val TextMuted = Color(0xFF9A93AD)
-    val TextFaint = Color(0xFF6B6480)
+    /** Raised from #6B6480 so hint text meets 4.5:1 on the background and on Surface2. */
+    val TextFaint = Color(0xFF8A839F)
     val Violet900 = Color(0xFF352372)
     val Violet700 = Color(0xFF4932A0)
     val Violet500 = Color(0xFF7B5CF0)
@@ -54,8 +55,12 @@ val FiraCode = FontFamily(
 
 object T {
     val Label = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.08.em, color = C.TextMuted)
-    val Body = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, color = C.Text)
+    val Body = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp, color = C.Text)
     val BodyMuted = Body.copy(color = C.TextMuted)
+    /** Secondary lines under a row or a control. */
+    val Secondary = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, color = C.TextMuted)
+    /** Screen titles (Presets, Setup). */
+    val ScreenTitle = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = C.Text)
     val Emphasis = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = C.Text)
     val Title = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = C.Text)
     val Display = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Light, fontSize = 32.sp, color = C.Text)

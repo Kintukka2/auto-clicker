@@ -35,11 +35,6 @@ class Engine(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val random: Random = Random.Default,
 ) {
-    companion object {
-        /** Length of one tap stroke. Short enough to read as a tap everywhere. */
-        const val TAP_MS = 8L
-    }
-
     private var job: Job? = null
     val isActive: Boolean get() = job?.isActive == true
 
@@ -74,14 +69,13 @@ class Engine(
             var clicks = 0L
             var cycles = 0L
 
+            val order = stepOrder(targets)
             outer@ while (coroutineContext.isActive) {
-                for ((i, t) in targets.withIndex()) {
+                for (i in order) {
+                    val t = targets[i]
                     val (x, y) = Humanize.point(t.x, t.y, config.driftPx, random)
                     val (ex, ey) = Humanize.point(t.endX, t.endY, config.driftPx, random)
-                    val duration = when (t.action) {
-                        ActionType.Tap -> TAP_MS
-                        ActionType.LongPress, ActionType.Swipe -> t.durationMs.coerceAtLeast(50)
-                    }
+                    val duration = gestureDuration(t)
                     sink.perform(t.action, x, y, ex, ey, duration)
                     sink.onFired(i)
                     clicks++
@@ -115,3 +109,13 @@ class Engine(
 }
 
 fun activeTargets(config: ClickConfig): List<Target> = config.activeTargets
+
+/** Indexes of the steps in the order one loop runs them, with each step's repetitions expanded. */
+fun stepOrder(targets: List<Target>): List<Int> =
+    targets.flatMapIndexed { i, t -> List(t.repetitions.coerceIn(1, 10_000)) { i } }
+
+/** How long the finger stays down for a step. */
+fun gestureDuration(t: Target): Long = when (t.action) {
+    ActionType.Tap -> t.tapMs.coerceIn(1, 1_000)
+    ActionType.LongPress, ActionType.Swipe -> t.durationMs.coerceIn(50, 60_000)
+}
