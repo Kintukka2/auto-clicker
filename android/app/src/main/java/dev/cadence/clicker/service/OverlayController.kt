@@ -435,6 +435,12 @@ class OverlayController(
 
     // ---- recording -----------------------------------------------------------------------
 
+    /** Home's "Record on screen": show the floating controls and start recording at once. */
+    fun showAndRecord() {
+        show()
+        startRecording()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun startRecording() {
         if (recording || running) return

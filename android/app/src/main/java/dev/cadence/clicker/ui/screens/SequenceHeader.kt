@@ -121,31 +121,34 @@ fun LibraryHeader(
     var open by rememberSaveable(kind) { mutableStateOf(libraryOpenInitially) }
     val canSave = dirty || savedId == null
     val lower = kind.lowercase(Locale.ROOT)
-    GlassCard(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
+    GlassCard(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         Column {
             // Name + saved state
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = 40.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicTextField(
                     value = name,
                     onValueChange = actions.onRename,
                     singleLine = true,
-                    textStyle = T.Title.copy(fontSize = 19.sp),
+                    textStyle = T.Title,
                     cursorBrush = SolidColor(C.Violet300),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.weight(1f).semantics { contentDescription = "$kind name" },
                 )
-                Spacer(Modifier.width(10.dp))
-                SavedState(dirty = dirty, linked = savedId != null)
+                // Only call out the unsaved state; when saved, the "Saved" button says so.
+                if (dirty || savedId == null) {
+                    Spacer(Modifier.width(10.dp))
+                    SavedState(dirty = dirty, linked = savedId != null)
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            // Actions
+            Spacer(Modifier.height(12.dp))
+            // Actions: the saved list, Save as, and Save (the only filled button, and only when there's something to save).
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LibraryButton(kind = lower, count = items.size, open = open, onClick = { open = !open }, modifier = Modifier.weight(1f))
-                HeaderButton("Save", Glyph.Save, primary = canSave, enabled = canSave, onClick = actions.onSave)
                 HeaderButton("Save as", null, primary = false, enabled = true, onClick = actions.onSaveAs)
+                HeaderButton(if (canSave) "Save" else "Saved", if (canSave) Glyph.Save else Glyph.Check, primary = canSave, enabled = canSave, onClick = actions.onSave)
             }
             AnimatedVisibility(open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column(Modifier.padding(top = 10.dp)) {
@@ -234,7 +237,7 @@ private fun SavedState(dirty: Boolean, linked: Boolean) {
                 .clip(CircleShape).background(color),
         )
         Spacer(Modifier.width(6.dp))
-        Text(if (dirty || !linked) "Unsaved" else "Saved", style = T.Label.copy(fontSize = 11.sp, color = if (dirty || !linked) C.Ember else C.TextFaint, letterSpacing = 0.04.sp))
+        Text(if (dirty || !linked) "Unsaved" else "Saved", style = T.Secondary.copy(fontSize = 12.sp, color = if (dirty || !linked) C.Ember else C.TextMuted))
     }
 }
 
@@ -248,17 +251,18 @@ private fun LibraryButton(kind: String, count: Int, open: Boolean, onClick: () -
             .background(C.Surface2.copy(alpha = 0.7f))
             .border(1.dp, if (open) C.Violet500.copy(alpha = 0.6f) else C.Hairline, ControlShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Saved ${kind}s, $count" }
+            .semantics { contentDescription = "$count saved ${kind}${if (count == 1) "" else "s"}. Show list" }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Glyph.Library, C.Violet300, size = 18.dp)
         Spacer(Modifier.width(8.dp))
-        Text("Saved", style = T.Body.copy(color = C.TextMuted), modifier = Modifier.weight(1f))
-        Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x0FFFFFFF)).padding(horizontal = 7.dp, vertical = 1.dp)) {
-            Text("$count", style = T.Mono.copy(fontSize = 11.sp, color = C.TextMuted))
-        }
-        Spacer(Modifier.width(6.dp))
+        Text(
+            if (count == 0) "None saved" else "$count saved",
+            style = T.Body.copy(color = C.TextMuted, fontSize = 14.sp),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+        )
         Icon(Glyph.ChevronDown, C.TextMuted, size = 16.dp, modifier = Modifier.rotate(turn))
     }
 }
@@ -303,13 +307,13 @@ private fun LibraryRow(
             .clip(shape)
             .background(if (current) C.Violet500.copy(alpha = 0.10f) else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(22.dp), contentAlignment = Alignment.CenterStart) { leading() }
         Column(Modifier.weight(1f)) {
             Text(title, style = T.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (subtitle == null) C.TextMuted else C.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = T.Body.copy(fontSize = 12.sp, color = C.TextFaint))
+            if (subtitle != null) Text(subtitle, style = T.Secondary.copy(fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

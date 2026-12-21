@@ -50,6 +50,7 @@ import dev.cadence.clicker.ui.screens.SaveAsDialogContent
 import dev.cadence.clicker.ui.screens.Tab
 import dev.cadence.clicker.service.GlowView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.fillMaxWidth
 import dev.cadence.clicker.ui.theme.C
 import dev.cadence.clicker.ui.theme.CadenceTheme
@@ -66,6 +67,7 @@ private const val PHONE = "w411dp-h891dp-night-xxhdpi"
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = PHONE)
 class ScreenshotTest {
+    private var homeHeightPx = 0
 
     private val sequence = ClickConfig(
         mode = Mode.Sequence,
@@ -121,14 +123,44 @@ class ScreenshotTest {
         }
     }
 
-    @Test @Config(qualifiers = "w411dp-h1900dp-night-xxhdpi")
-    fun homeSequenceFull() = captureRoboImage("$OUT/android-home-sequence.png") {
-        Shell(Tab.Home) {
-            HomeContent(sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {})
+    @Test @Config(qualifiers = "w411dp-h1200dp-night-xxhdpi")
+    fun homeSequenceFull() {
+        captureRoboImage("$OUT/android-home-sequence.png") {
+            Shell(Tab.Home) {
+                Box(Modifier.onGloballyPositioned { homeHeightPx = it.size.height }) {
+                    HomeContent(sequence, RunStatus.Ready, RunStats(clicks = 1284, elapsedMs = 128_400), overlayShown = false, {}, {}, library = saved)
+                }
+            }
+        }
+        println("HOME_SEQUENCE_HEIGHT_PX=$homeHeightPx")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h380dp-night-xxhdpi")
+    fun runSettingsExpanded() = captureRoboImage("$OUT/android-run-settings.png") {
+        CadenceTheme(reducedMotion = true) {
+            Box(Modifier.fillMaxSize().background(C.Bg).padding(20.dp)) {
+                dev.cadence.clicker.ui.screens.RunSettingsCard(sequence, {}, initiallyExpanded = dev.cadence.clicker.ui.screens.RunSetting.Timing)
+            }
         }
     }
 
-    @Test @Config(qualifiers = "w411dp-h2300dp-night-xxhdpi")
+    @Test @Config(qualifiers = "w411dp-h1000dp-night-xxhdpi")
+    fun stepSheet() = captureRoboImage("$OUT/android-step-sheet.png") {
+        // The real sheet (ModalBottomSheet) sits above the bottom nav, so draw it without the shell.
+        CadenceTheme(reducedMotion = true) {
+            Box(Modifier.fillMaxSize().background(C.Bg)) {
+                HomeContent(sequence, RunStatus.Ready, RunStats(), overlayShown = false, {}, {}, library = saved)
+                Box(Modifier.fillMaxSize().background(Color(0x99000000)))
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    dev.cadence.clicker.ui.screens.SheetSurface {
+                        dev.cadence.clicker.ui.screens.StepSheetContent(sequence.copy(targets = sequence.targets.mapIndexed { i, t -> if (i == 2) t.copy(repetitions = 3) else t }), 2, {}, {}, {}, {})
+                    }
+                }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1500dp-night-xxhdpi")
     fun homeSequenceNewSteps() = captureRoboImage("$OUT/android-sequence-new-steps.png") {
         Shell(Tab.Home) {
             HomeContent(
@@ -194,7 +226,7 @@ class ScreenshotTest {
         SavedClicker("c3", "Slow and steady", 2000, Target(900f, 1600f), updatedAt = now - 2 * 86_400_000L),
     )
 
-    @Test @Config(qualifiers = "w411dp-h1500dp-night-xxhdpi")
+    @Test @Config(qualifiers = "w411dp-h1150dp-night-xxhdpi")
     fun homeClicker() = captureRoboImage("$OUT/android-home-clicker.png") {
         Shell(Tab.Home) {
             HomeContent(

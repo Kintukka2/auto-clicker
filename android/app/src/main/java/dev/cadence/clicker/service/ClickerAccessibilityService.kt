@@ -60,6 +60,9 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
 
     fun showOverlay() = overlay.show()
 
+    /** Show the floating controls and start recording straight away. */
+    fun recordOnScreen() = overlay.showAndRecord()
+
     private fun screenGlowOn(): Boolean = AppSettings.get(this).screenGlow.value
 
     fun hideOverlay() {

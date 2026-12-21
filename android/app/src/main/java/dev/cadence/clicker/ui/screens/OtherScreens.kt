@@ -38,6 +38,7 @@ import dev.cadence.clicker.ui.components.Segmented
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
@@ -62,10 +63,10 @@ import java.util.Locale
 
 @Composable
 private fun ScreenHeader(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
-        Text(title, style = T.Display)
-        Spacer(Modifier.height(6.dp))
-        Text(subtitle, style = T.BodyMuted)
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp)) {
+        Text(title, style = T.ScreenTitle)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, style = T.Secondary)
     }
 }
 
@@ -143,7 +144,7 @@ fun PresetsContent(
                         else "$clickers clicker${if (clickers == 1) "" else "s"} · $sequences sequence${if (sequences == 1) "" else "s"}",
                     )
                 }
-                Row(Modifier.padding(top = 18.dp)) {
+                Row(Modifier.padding(top = 16.dp)) {
                     SmallIcon(Glyph.Upload, "Import presets") { actions.onImport() }
                     SmallIcon(Glyph.Download, "Export presets") { actions.onExport() }
                 }
@@ -157,14 +158,14 @@ fun PresetsContent(
                     label = { it.label },
                     onSelect = { filter = it },
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 val shape = RoundedCornerShape(10.dp)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(C.Surface2).border(1.dp, C.Hairline, shape)
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Glyph.Search, C.TextFaint, size = 17.dp)
+                    Icon(Glyph.Search, C.TextFaint, size = 20.dp)
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) Text("Search", style = T.Body.copy(color = C.TextFaint))
@@ -179,7 +180,7 @@ fun PresetsContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
 
@@ -189,12 +190,12 @@ fun PresetsContent(
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Glyph.Library, C.Violet300, size = 24.dp)
                         Spacer(Modifier.height(8.dp))
-                        Text(if (entries.isEmpty()) "No presets yet" else "Nothing matches", style = T.Body)
+                        Text(if (entries.isEmpty()) "No presets yet" else "Nothing matches", style = T.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            if (entries.isEmpty()) "Tap Save in the header on Home, for a clicker or a sequence. It shows up here. Or import a file with the button above."
+                            if (entries.isEmpty()) "Tap Save on Home, or import a file with the button above."
                             else "Try another word or filter.",
-                            style = T.BodyMuted,
+                            style = T.Secondary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
@@ -218,14 +219,15 @@ private fun PresetRow(e: PresetEntry, actions: PresetActions, now: Long) {
             .clip(shape)
             .background(if (e.open) C.Violet500.copy(alpha = 0.09f) else C.Glass)
             .border(1.dp, if (e.open) C.Violet500.copy(alpha = 0.5f) else C.Hairline, shape)
-            .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            .heightIn(min = 64.dp)
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(C.Violet500.copy(alpha = 0.15f))
+            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(C.Violet500.copy(alpha = 0.15f))
                 .semantics { contentDescription = if (e.kind == Mode.Single) "Clicker" else "Sequence" },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (e.kind == Mode.Single) Glyph.Crosshair else Glyph.ListNumbered, C.Violet300, size = 18.dp) }
+        ) { Icon(if (e.kind == Mode.Single) Glyph.Crosshair else Glyph.ListNumbered, C.Violet300, size = 20.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,7 +253,7 @@ private fun PresetRow(e: PresetEntry, actions: PresetActions, now: Long) {
             }
             Text(
                 "${if (e.kind == Mode.Single) "Clicker" else "Sequence"} · ${e.detail} · ${relativeTime(e.updatedAt, now)}",
-                style = T.Body.copy(fontSize = 12.sp, color = C.TextMuted),
+                style = T.Secondary.copy(fontSize = 12.sp),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
@@ -261,11 +263,11 @@ private fun PresetRow(e: PresetEntry, actions: PresetActions, now: Long) {
         Spacer(Modifier.width(2.dp))
         val bShape = RoundedCornerShape(10.dp)
         Box(
-            Modifier.heightIn(min = 40.dp).clip(bShape).border(1.dp, C.Violet500.copy(alpha = 0.55f), bShape)
+            Modifier.heightIn(min = 44.dp).clip(bShape).border(1.dp, C.Violet500.copy(alpha = 0.55f), bShape)
                 .clickable(role = Role.Button) { actions.onLoad(e) }
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(if (e.open) "Go to" else "Load", style = T.Body.copy(fontSize = 13.sp, color = C.Violet300, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) }
+        ) { Text(if (e.open) "Go to" else "Load", style = T.Body.copy(fontSize = 14.sp, color = C.Violet300, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) }
     }
 }
 
@@ -280,70 +282,84 @@ fun SetupContent(
     screenGlow: Boolean = true,
     onScreenGlow: (Boolean) -> Unit = {},
 ) {
+    val allDone = serviceEnabled && batteryUnrestricted
+    var showSteps by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        ScreenHeader("Setup", "Two switches, once. Cadence asks for nothing else.")
+        ScreenHeader("Setup", if (allDone) "Everything Cadence needs is on." else "Two switches, once. Nothing else is asked.")
 
-        StepCard(
-            number = 1,
-            title = "Turn on Cadence in Accessibility",
-            body = "This lets Cadence tap the screen and show its floating controls. It does not read what is on your screen.",
-            done = serviceEnabled,
-            doneText = "On",
-            todoText = "Off",
-        ) {
-            if (!serviceEnabled) {
-                PrimaryButton("Open Accessibility settings", onOpenAccessibility, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "Installed the APK yourself and the switch is greyed out? Open App info, tap ⋮ in the top corner, choose Allow restricted settings, then try again.",
-                    style = T.BodyMuted,
-                )
-                Spacer(Modifier.height(10.dp))
-                GhostButton("Open App info", onOpenAppInfo, Modifier.fillMaxWidth())
-            } else {
-                Text("Installed apps → Cadence → On", style = T.Mono.copy(color = C.TextMuted))
+        if (allDone) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(C.Lime.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Glyph.Check, C.Lime, size = 20.dp) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("You're set", style = T.Title)
+                            Text("Accessibility on · battery unrestricted", style = T.Secondary)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Disclosure(if (showSteps) "Hide steps" else "Show steps", showSteps) { showSteps = !showSteps }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        androidx.compose.animation.AnimatedVisibility(visible = !allDone || showSteps) {
+            Column {
+                StepCard(
+                    number = 1,
+                    title = "Turn on Cadence in Accessibility",
+                    body = "Lets Cadence tap and show its floating controls. It doesn't read your screen.",
+                    done = serviceEnabled,
+                    doneText = "On",
+                    todoText = "Off",
+                ) {
+                    if (!serviceEnabled) {
+                        PrimaryButton("Open Accessibility settings", onOpenAccessibility, Modifier.fillMaxWidth())
+                        RestrictedHelp(onOpenAppInfo)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                StepCard(
+                    number = 2,
+                    title = "Don't let Android stop it",
+                    body = "Set battery use to Unrestricted so long runs keep going.",
+                    done = batteryUnrestricted,
+                    doneText = "Unrestricted",
+                    todoText = "Optimized",
+                ) {
+                    if (!batteryUnrestricted) GhostButton("Allow background use", onOpenBattery, Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(12.dp))
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        StepCard(
-            number = 2,
-            title = "Don't let Android stop it",
-            body = "Long runs can be cut off by battery saving. Set Cadence to Unrestricted so it keeps going.",
-            done = batteryUnrestricted,
-            doneText = "Unrestricted",
-            todoText = "Optimized",
-        ) {
-            if (!batteryUnrestricted) GhostButton("Allow background use", onOpenBattery, Modifier.fillMaxWidth())
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        GlassCard(Modifier.fillMaxWidth()) {
+        GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
             Column {
                 SectionLabel("How to stop")
-                Spacer(Modifier.height(12.dp))
-                HowRow(Glyph.Stop, "Tap stop on the floating bar.")
-                HowRow(Glyph.Volume, "Press volume down. Works anywhere while a run is going.")
-                HowRow(Glyph.Close, "Close the bar to end the run and hide the targets.")
+                Spacer(Modifier.height(4.dp))
+                HowRow(Glyph.Stop, "Tap Stop on the floating bar")
+                HowRow(Glyph.Volume, "Press volume down, from any app")
+                HowRow(Glyph.Close, "Close the bar to end and hide it")
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        GlassCard(Modifier.fillMaxWidth()) {
+        GlassCard(Modifier.fillMaxWidth(), padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
             Column {
                 SectionLabel("Preferences")
-                Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Switch) { onScreenGlow(!screenGlow) }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Switch) { onScreenGlow(!screenGlow) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Screen glow while running", style = T.Emphasis)
-                        Spacer(Modifier.height(2.dp))
-                        Text("A faint orange edge around the screen so you can tell a run is going. Taps pass straight through it.", style = T.BodyMuted)
+                        Text("Screen glow while running", style = T.Body)
+                        Text("A faint orange edge. Taps pass through it.", style = T.Secondary)
                     }
                     Spacer(Modifier.width(12.dp))
                     CadenceSwitch(screenGlow)
@@ -351,6 +367,36 @@ fun SetupContent(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** "Switch greyed out?" — the restricted-settings fix, hidden until asked for. */
+@Composable
+private fun RestrictedHelp(onOpenAppInfo: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(4.dp))
+    Disclosure("Switch greyed out?", open) { open = !open }
+    androidx.compose.animation.AnimatedVisibility(open) {
+        Column {
+            Text(
+                "Sideloaded apps start restricted. Open App info, tap ⋮ at the top right, choose Allow restricted settings, then try again.",
+                style = T.Secondary,
+            )
+            Spacer(Modifier.height(10.dp))
+            GhostButton("Open App info", onOpenAppInfo, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun Disclosure(text: String, open: Boolean, onClick: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "disc")
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = T.Body.copy(color = C.Violet300, fontSize = 14.sp), modifier = Modifier.weight(1f))
+        Icon(Glyph.ChevronDown, C.Violet300, size = 16.dp, modifier = Modifier.graphicsLayer { rotationZ = turn })
     }
 }
 
@@ -371,12 +417,28 @@ private fun CadenceSwitch(on: Boolean) {
 
 @Composable
 private fun HowRow(glyph: Glyph, text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(C.Surface2), contentAlignment = Alignment.Center) {
             Icon(glyph, C.Violet300, size = 16.dp)
         }
         Spacer(Modifier.width(12.dp))
         Text(text, style = T.Body, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Filled status pill: lime when done, ember when it still needs doing. */
+@Composable
+private fun StatusChip(done: Boolean, text: String) {
+    val color = if (done) C.Lime else C.Ember
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (done) Icon(Glyph.Check, color, size = 14.dp) else Dot(color)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = T.Body.copy(fontSize = 13.sp, color = color, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
     }
 }
 
@@ -404,17 +466,13 @@ private fun StepCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Text("STEP $number", style = T.Label, modifier = Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Dot(if (done) C.Lime else C.TextFaint)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (done) doneText else todoText, style = T.Body.copy(color = if (done) C.Lime else C.TextMuted))
-                }
+                StatusChip(done, if (done) doneText else todoText)
             }
             Spacer(Modifier.height(12.dp))
-            Text(title, style = T.Title)
-            Spacer(Modifier.height(6.dp))
-            Text(body, style = T.BodyMuted)
-            Spacer(Modifier.height(14.dp))
+            Text(title, style = T.Title.copy(fontSize = 18.sp))
+            Spacer(Modifier.height(4.dp))
+            Text(body, style = T.Secondary)
+            if (!done) Spacer(Modifier.height(14.dp))
             actions()
         }
     }
