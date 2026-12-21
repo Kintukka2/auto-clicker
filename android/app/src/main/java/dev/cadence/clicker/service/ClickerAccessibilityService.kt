@@ -33,15 +33,23 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
     private lateinit var engine: Engine
     private lateinit var overlay: OverlayController
     private lateinit var glow: ScreenGlow
+    private lateinit var recGlow: ScreenGlow
     private val config by lazy { ConfigRepository.get(this) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         engine = Engine(this, scope, LiveState.status, LiveState.stats)
-        overlay = OverlayController(this, scope, config, onToggle = { toggleRun() }, onClose = { hideOverlay() })
+        overlay = OverlayController(
+            this, scope, config,
+            onToggle = { toggleRun() },
+            onClose = { hideOverlay() },
+            dispatch = { path, ms -> dispatchPath(path, ms) },
+            onRecordingChanged = { on -> if (on && screenGlowOn()) recGlow.show() else recGlow.hide() },
+        )
         LiveState.status.value = RunStatus.Ready
         glow = ScreenGlow(this)
+        recGlow = ScreenGlow(this, android.graphics.Color.parseColor("#FF5A6E"))
         // Edge glow while a run (or its countdown) is active, if the setting is on.
         scope.launch {
             LiveState.status.combine(AppSettings.get(this@ClickerAccessibilityService).screenGlow) { status, on ->
@@ -51,6 +59,8 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
     }
 
     fun showOverlay() = overlay.show()
+
+    private fun screenGlowOn(): Boolean = AppSettings.get(this).screenGlow.value
 
     fun hideOverlay() {
         engine.stop()
@@ -62,6 +72,7 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
      * targets and settings currently on screen, never a copy cached earlier.
      */
     fun toggleRun() {
+        if (overlay.isRecording) return
         if (engine.isActive) {
             engine.stop()
         } else {
@@ -81,6 +92,11 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
             moveTo(cx(x), cy(y))
             if (action == ActionType.Swipe) lineTo(cx(endX), cy(endY))
         }
+        return dispatchPath(path, durationMs)
+    }
+
+    /** Dispatch one stroke along [path] and suspend until the system reports it done. */
+    private suspend fun dispatchPath(path: Path, durationMs: Long): Boolean {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(1)))
             .build()
@@ -125,6 +141,7 @@ class ClickerAccessibilityService : AccessibilityService(), GestureSink {
         if (::engine.isInitialized) engine.stop()
         if (::overlay.isInitialized) overlay.hide()
         if (::glow.isInitialized) glow.hide()
+        if (::recGlow.isInitialized) recGlow.hide()
         scope.cancel()
         instance = null
         LiveState.status.value = RunStatus.Off

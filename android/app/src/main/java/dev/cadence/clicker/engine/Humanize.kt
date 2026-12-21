@@ -44,6 +44,6 @@ object StopRules {
     }
 
     /** Nominal taps per second for single mode, including the tap itself. */
-    fun nominalRate(intervalMs: Long, tapMs: Long = Engine.TAP_MS): Double =
+    fun nominalRate(intervalMs: Long, tapMs: Long = 8L): Double =
         1000.0 / (max(Humanize.MIN_INTERVAL_MS, intervalMs) + tapMs)
 }

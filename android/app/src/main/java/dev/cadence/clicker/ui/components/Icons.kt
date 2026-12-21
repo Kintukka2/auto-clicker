@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Minimal line icons drawn on a 24-unit grid, 1.75 stroke. No icon font needed. */
-enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume, Copy, Save, Library, FilePlus, Sparkle, Crosshair, ListNumbered, Search, Upload, Download }
+enum class Glyph { Play, Stop, Plus, Minus, ChevronDown, ChevronUp, Close, Home, Stack, Shield, Grip, Trash, Check, Bolt, Battery, Volume, Copy, Save, Library, FilePlus, Sparkle, Crosshair, ListNumbered, Search, Upload, Download, Record, Swipe, Settings, Eye, EyeOff, Undo, Pause, Tap, ArrowLeft, ArrowRight, Hold }
 
 @Composable
 fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
@@ -104,6 +104,49 @@ fun Icon(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 20
                 line(12.25f, 10.5f, 12.25f, 16.5f); line(9.25f, 13.5f, 15.25f, 13.5f)
             }
             Glyph.Sparkle -> drawPath(p(12f, 3.5f, 13.8f, 10.2f, 20.5f, 12f, 13.8f, 13.8f, 12f, 20.5f, 10.2f, 13.8f, 3.5f, 12f, 10.2f, 10.2f, close = true), tint)
+            Glyph.Record -> {
+                drawCircle(tint, 8f * u, Offset(12f * u, 12f * u), style = s)
+                drawCircle(tint, 4f * u, Offset(12f * u, 12f * u))
+            }
+            Glyph.Swipe -> {
+                drawCircle(tint, 2.2f * u, Offset(6f * u, 12f * u))
+                line(9.5f, 12f, 19f, 12f); line(15.5f, 8.5f, 19f, 12f); line(15.5f, 15.5f, 19f, 12f)
+            }
+            Glyph.Tap -> {
+                drawCircle(tint, 7.5f * u, Offset(12f * u, 12f * u), style = s)
+                line(12f, 9f, 12f, 15f); line(9f, 12f, 15f, 12f)
+            }
+            Glyph.Hold -> {
+                drawCircle(tint, 7.5f * u, Offset(12f * u, 12f * u), style = s)
+                line(12f, 12f, 12f, 7.5f); line(12f, 12f, 15.5f, 13.5f)
+            }
+            Glyph.Settings -> {
+                drawCircle(tint, 3f * u, Offset(12f * u, 12f * u), style = s)
+                for (k in 0 until 8) {
+                    val a = Math.toRadians(k * 45.0)
+                    val c = kotlin.math.cos(a).toFloat(); val sn = kotlin.math.sin(a).toFloat()
+                    line(12f + c * 6f, 12f + sn * 6f, 12f + c * 8.5f, 12f + sn * 8.5f)
+                }
+                drawCircle(tint, 6f * u, Offset(12f * u, 12f * u), style = s)
+            }
+            Glyph.Eye -> {
+                drawPath(p(3f, 12f, 7.5f, 6.8f, 12f, 5.5f, 16.5f, 6.8f, 21f, 12f, 16.5f, 17.2f, 12f, 18.5f, 7.5f, 17.2f, close = true), tint, style = s)
+                drawCircle(tint, 2.6f * u, Offset(12f * u, 12f * u), style = s)
+            }
+            Glyph.EyeOff -> {
+                drawPath(p(3f, 12f, 7.5f, 6.8f, 12f, 5.5f, 16.5f, 6.8f, 21f, 12f, 16.5f, 17.2f, 12f, 18.5f, 7.5f, 17.2f, close = true), tint, style = s)
+                line(4.5f, 4.5f, 19.5f, 19.5f)
+            }
+            Glyph.Undo -> {
+                drawPath(p(9f, 5.5f, 4.5f, 10f, 9f, 14.5f), tint, style = s)
+                drawPath(p(4.5f, 10f, 14.5f, 10f, 18f, 11.5f, 19.5f, 14.5f, 18f, 17.5f, 14.5f, 19f, 9.5f, 19f), tint, style = s)
+            }
+            Glyph.Pause -> {
+                drawRoundRect(tint, Offset(7f * u, 6f * u), Size(3.5f * u, 12f * u), CornerRadius(1f * u))
+                drawRoundRect(tint, Offset(13.5f * u, 6f * u), Size(3.5f * u, 12f * u), CornerRadius(1f * u))
+            }
+            Glyph.ArrowLeft -> { line(19f, 12f, 5f, 12f); line(10.5f, 6.5f, 5f, 12f); line(10.5f, 17.5f, 5f, 12f) }
+            Glyph.ArrowRight -> { line(5f, 12f, 19f, 12f); line(13.5f, 6.5f, 19f, 12f); line(13.5f, 17.5f, 19f, 12f) }
             Glyph.Volume -> {
                 drawPath(p(4f, 9.5f, 8f, 9.5f, 12.5f, 5.5f, 12.5f, 18.5f, 8f, 14.5f, 4f, 14.5f, close = true), tint, style = s)
                 line(16f, 12f, 20f, 12f)
