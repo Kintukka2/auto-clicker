@@ -2,6 +2,15 @@
 
 A tap automator for your phone. Native Kotlin + Jetpack Compose, no ads, no tracking, one permission.
 
+## Install (recommended): from your Windows PC
+
+Google Play Protect blocks installing Cadence from a browser or file manager. The message is "App blocked to protect your device". This happens because Cadence uses the Accessibility permission, which banking malware also abuses. Installs over **ADB (USB debugging)** aren't blocked, and Google keeps that route open for people installing their own apps.
+
+1. On the phone, turn on USB debugging (one time): **Settings → About phone →** tap **Build number** 7 times, then **Settings → System → Developer options → USB debugging**.
+2. Plug the phone into the PC and double-click **`Install-Cadence.bat`** (in `Cadence-x.y.z-android-installer.zip`, or [`android/install/`](install/)). Tap **Allow** on the phone.
+
+The script downloads Google's `adb` the first time, installs or updates Cadence, turns on its Accessibility service (keeping any others you use), and opens it. Use `-Wireless` to pair over Wi-Fi instead of a cable. Run it again with a newer APK to update, and your presets are kept.
+
 ## Install
 1. Copy `Cadence-android.apk` to the phone and open it. Allow installs from that source when Android asks.
 2. Open Cadence → **Setup** → **Open Accessibility settings** → Installed apps → **Cadence** → On.

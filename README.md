@@ -9,11 +9,11 @@ An auto-clicker and macro recorder for **Windows** and **Android**. Both apps sh
 ## Download
 Get the files from the [latest release](../../releases/latest):
 
-- `Cadence-1.0.0-windows-setup.exe`: installer for Windows 10/11, per user, no admin needed.
-- `Cadence-1.0.0-windows-portable.zip`: no install. Unzip and run `cadence.exe`.
-- `Cadence-1.0.0-android.apk`: sideload it on the phone (Android 8+). See [android/README.md](android/README.md) for the one-time Accessibility setup.
+- `Cadence-x.y.z-windows-setup.exe`: installer for Windows 10/11, per user, no admin needed.
+- `Cadence-x.y.z-windows-portable.zip`: no install. Unzip and run `cadence.exe`.
+- `Cadence-x.y.z-android-installer.zip` (Android 8+): Play Protect blocks installing it straight from the phone, so unzip it on your Windows PC, plug in the phone with USB debugging on, and double-click `Install-Cadence.bat`. See [android/README.md](android/README.md).
 
-The builds aren't code-signed. Windows SmartScreen will warn you: choose **More info → Run anyway**. On Android, allow installs from your browser or file manager.
+The builds aren't code-signed. Windows SmartScreen will warn you: choose **More info → Run anyway**. Android installs go through USB debugging (above), which Play Protect allows.
 
 ## What it does
 | | Windows | Android |
