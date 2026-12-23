@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import clsx from "clsx";
-import { ChevronDown, Copy, FilePlus2, Library, MousePointerClick, Save, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, FilePlus2, Library, MousePointerClick, Save, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { play } from "../lib/sound";
@@ -85,7 +85,7 @@ function LibraryHeader(props: {
             className="flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-hairline bg-surface-2/70 px-3 text-[13px] text-muted transition-colors hover:border-hairline-strong hover:text-text data-[state=open]:border-violet-500/60 data-[state=open]:text-text"
           >
             <Library className="size-4 text-violet-300" />
-            <span className="num rounded-full bg-white/[0.06] px-1.5 text-[11px]">{items.length}</span>
+            <span className="whitespace-nowrap">{items.length ? `${items.length} saved` : "None saved"}</span>
             <ChevronDown className="size-3.5" />
           </button>
         </Menu.Trigger>
@@ -156,6 +156,12 @@ function LibraryHeader(props: {
       </Menu.Root>
 
       <button
+        onClick={() => setSaveAs(true)}
+        className="h-10 cursor-pointer rounded-[10px] border border-hairline px-3 whitespace-nowrap text-[13px] text-muted transition-colors hover:border-hairline-strong hover:text-text"
+      >
+        Save as
+      </button>
+      <button
         onClick={() => {
           const saved = props.onSave();
           play("save");
@@ -169,13 +175,7 @@ function LibraryHeader(props: {
             : "cursor-default border border-hairline text-faint",
         )}
       >
-        <Save className="size-4" /> Save
-      </button>
-      <button
-        onClick={() => setSaveAs(true)}
-        className="h-10 cursor-pointer rounded-[10px] border border-hairline px-3 text-[13px] text-muted transition-colors hover:border-hairline-strong hover:text-text"
-      >
-        Save as
+        {dirty || !savedId ? <><Save className="size-4" /> Save</> : <><Check className="size-4" /> Saved</>}
       </button>
 
       <NameDialog

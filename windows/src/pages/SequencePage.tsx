@@ -3,7 +3,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { AppWindow, Clock, Copy, Crosshair, GripVertical, Keyboard, MousePointerClick, Circle, Trash2, Type } from "lucide-react";
+import { AppWindow, ChevronDown, Clock, Copy, Crosshair, GripVertical, Keyboard, MousePointerClick, Circle, Trash2, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import { beginRecord, pick, stopRecording } from "../lib/actions";
 import { api } from "../lib/bridge";
@@ -11,7 +11,7 @@ import { fmtMs } from "../lib/format";
 import { uid, useStore } from "../lib/store";
 import type { Button, EditorStep, WindowInfo } from "../lib/types";
 import { IconButton, Kbd, Panel, Switch } from "../components/ui";
-import { FeelPanel, StopPanel } from "./ClickerPage";
+import { RunSettings } from "../components/RunSettings";
 import { SequenceHeader } from "../components/SequenceHeader";
 
 export function SequencePage() {
@@ -20,6 +20,7 @@ export function SequencePage() {
   const setSteps = useStore((s) => s.setSteps);
   const recKey = useStore((s) => s.settings.hotkeys.record);
   const recording = useStore((s) => s.engine === "recording");
+  const [openStep, setOpenStep] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -58,7 +59,7 @@ export function SequencePage() {
               <ol className="flex flex-col gap-1.5">
                 <AnimatePresence initial={false}>
                   {seq.steps.map((s, i) => (
-                    <StepRow key={s.id} step={s} index={i} />
+                    <StepRow key={s.id} step={s} index={i} expanded={openStep === s.id} onToggle={() => setOpenStep((o) => (o === s.id ? null : s.id))} />
                   ))}
                 </AnimatePresence>
               </ol>
@@ -80,8 +81,7 @@ export function SequencePage() {
       </Panel>
 
       <AnchorPanel />
-      <StopPanel stop={seq.stop} onChange={(stop) => setSeq({ stop })} countLabel="loops" />
-      <FeelPanel />
+      <RunSettings stop={seq.stop} onStop={(stop) => setSeq({ stop })} countLabel="loops" />
     </div>
   );
 }
@@ -117,7 +117,35 @@ const KIND_META = {
   text: { icon: Type, label: "Text" },
 } as const;
 
-function StepRow({ step, index }: { step: EditorStep; index: number }) {
+function stepTitle(step: EditorStep) {
+  switch (step.kind) {
+    case "click": {
+      const t = step.holdMs > 0 ? "Hold" : step.count >= 2 ? "Double-click" : "Click";
+      return step.button === "left" ? t : `${t} · ${step.button}`;
+    }
+    case "wait":
+      return "Wait";
+    case "key":
+      return "Key";
+    case "text":
+      return "Type";
+  }
+}
+
+function stepDetail(step: EditorStep) {
+  switch (step.kind) {
+    case "click":
+      return `${step.x}, ${step.y}${step.holdMs > 0 ? ` · ${fmtMs(step.holdMs)}` : ""}`;
+    case "wait":
+      return fmtMs(step.ms);
+    case "key":
+      return step.combo || "—";
+    case "text":
+      return step.text ? `“${step.text}”` : "—";
+  }
+}
+
+function StepRow({ step, index, expanded, onToggle }: { step: EditorStep; index: number; expanded: boolean; onToggle: () => void }) {
   const setSteps = useStore((s) => s.setSteps);
   const engine = useStore((s) => s.engine);
   const current = useStore((s) => s.tick.step);
@@ -137,93 +165,116 @@ function StepRow({ step, index }: { step: EditorStep; index: number }) {
       exit={{ opacity: 0, x: -12, transition: { duration: 0.15 } }}
       style={{ transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : undefined }}
       className={clsx(
-        "group relative flex min-h-12 items-center gap-2 rounded-[12px] border bg-surface-2/60 py-1.5 pr-1.5 pl-1 transition-[border-color,background,box-shadow] duration-150",
+        "group relative rounded-[12px] border bg-surface-2/60 transition-[border-color,background,box-shadow] duration-150",
         isDragging
           ? "border-violet-500/60 shadow-[0_12px_30px_-10px_rgba(123,92,240,0.6)]"
           : active
             ? "border-ember/60 bg-ember/[0.06]"
             : isNew
               ? "border-ember/45 bg-ember/[0.035] shadow-[inset_0_0_0_1px_rgba(255,138,54,0.12)]"
-              : "border-hairline hover:border-hairline-strong",
+              : expanded
+                ? "border-violet-500/40"
+                : "border-hairline hover:border-hairline-strong",
       )}
     >
       {isNew && (
-        <span className="pointer-events-none absolute -top-[7px] right-3 rounded-full border border-ember/50 bg-[#1f140f] px-1.5 text-[9.5px] leading-[14px] font-semibold tracking-[0.1em] text-ember">
+        <span className="pointer-events-none absolute -top-[7px] right-3 z-10 rounded-full border border-ember/50 bg-[#1f140f] px-1.5 text-[9.5px] leading-[14px] font-semibold tracking-[0.1em] text-ember">
           NEW
         </span>
       )}
       {active && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-full bg-ember shadow-[0_0_10px_#FF8A36]" />}
-      <button {...attributes} {...listeners} aria-label="Drag to reorder" className="grid h-8 w-5 cursor-grab place-items-center text-faint hover:text-muted active:cursor-grabbing">
-        <GripVertical className="size-4" />
-      </button>
-      <span className="num w-5 text-center text-[12px] text-faint">{String(index + 1).padStart(2, "0")}</span>
-      <span className={clsx("grid size-7 shrink-0 place-items-center rounded-[8px]", step.kind === "click" ? "bg-violet-500/15 text-violet-300" : step.kind === "wait" ? "bg-white/[0.05] text-muted" : "bg-orchid/15 text-orchid")}>
-        <Icon className="size-3.5" />
-      </span>
 
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        {step.kind === "click" && (
-          <>
-            <Mini label="x" value={step.x} onChange={(x) => update({ x })} />
-            <Mini label="y" value={step.y} onChange={(y) => update({ y })} />
-            <IconButton label="Pick on screen" onClick={() => pick({ kind: "step", id: step.id })}>
-              <Crosshair className="size-4" />
-            </IconButton>
-            <MiniSeg
-              value={step.button}
-              options={[["left", "L"], ["right", "R"], ["middle", "M"]]}
-              onChange={(button) => update({ button: button as Button })}
-              label="Button"
-            />
-            <MiniSeg
-              value={step.holdMs > 0 ? "hold" : step.count >= 2 ? "double" : "single"}
-              options={[["single", "1×"], ["double", "2×"], ["hold", "Hold"]]}
-              onChange={(t) => update(t === "hold" ? { holdMs: step.holdMs || 400, count: 1 } : { holdMs: 0, count: t === "double" ? 2 : 1 })}
-              label="Click type"
-            />
-            {step.holdMs > 0 && <Mini label="hold" value={step.holdMs} suffix="ms" onChange={(holdMs) => update({ holdMs: Math.max(1, holdMs) })} />}
-          </>
-        )}
-        {step.kind === "wait" && (
-          <>
-            <span className="text-[12px] text-muted">Wait</span>
-            <Mini label="" value={step.ms} suffix="ms" wide onChange={(ms) => update({ ms })} />
-          </>
-        )}
-        {step.kind === "key" && (
-          <input
-            value={step.combo}
-            onChange={(e) => update({ combo: e.target.value })}
-            placeholder="Ctrl+C"
-            aria-label="Key combination"
-            className="num h-8 w-40 rounded-[8px] border border-hairline bg-bg/60 px-2 text-[12px] text-text outline-none focus:border-violet-500/60"
-          />
-        )}
-        {step.kind === "text" && (
-          <input
-            value={step.text}
-            onChange={(e) => update({ text: e.target.value })}
-            placeholder="Text to type"
-            aria-label="Text to type"
-            className="h-8 min-w-0 flex-1 rounded-[8px] border border-hairline bg-bg/60 px-2 text-[12px] text-text outline-none focus:border-violet-500/60"
-          />
-        )}
+      {/* Summary row */}
+      <div className="flex h-12 items-center gap-2 pr-3 pl-1">
+        <button {...attributes} {...listeners} aria-label="Drag to reorder" className="grid h-8 w-5 shrink-0 cursor-grab place-items-center text-faint hover:text-muted active:cursor-grabbing">
+          <GripVertical className="size-4" />
+        </button>
+        <button onClick={onToggle} aria-expanded={expanded} className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
+          <span className="num w-5 shrink-0 text-center text-[12px] text-faint">{String(index + 1).padStart(2, "0")}</span>
+          <span className={clsx("grid size-7 shrink-0 place-items-center rounded-[8px]", step.kind === "click" ? "bg-violet-500/15 text-violet-300" : step.kind === "wait" ? "bg-white/[0.05] text-muted" : "bg-orchid/15 text-orchid")}>
+            <Icon className="size-3.5" />
+          </span>
+          <span className="w-[96px] shrink-0 truncate text-[13px] font-medium">{stepTitle(step)}</span>
+          <span className="num min-w-0 flex-1 truncate text-[12px] text-muted">{stepDetail(step)}</span>
+          {step.kind !== "wait" && (
+            <span className="shrink-0 text-[12px] text-faint">
+              then <span className="num text-muted">{fmtMs(step.delayMs)}</span>
+            </span>
+          )}
+          <ChevronDown className={clsx("size-4 shrink-0 text-faint transition-transform duration-200", expanded && "rotate-180")} />
+        </button>
       </div>
 
-      {step.kind !== "wait" && (
-        <div className="flex items-center gap-1 text-faint" title="Pause after this step">
-          <Clock className="size-3" />
-          <Mini label="" value={step.delayMs} suffix="ms" onChange={(delayMs) => update({ delayMs })} />
-        </div>
-      )}
-      <div className="flex opacity-60 transition-opacity group-hover:opacity-100">
-        <IconButton label="Duplicate" onClick={() => setSteps((s) => { const i = s.findIndex((x) => x.id === step.id); const c = [...s]; c.splice(i + 1, 0, { ...step, id: uid() }); return c; })}>
-          <Copy className="size-3.5" />
-        </IconButton>
-        <IconButton label="Delete step" danger onClick={() => setSteps((s) => s.filter((x) => x.id !== step.id))}>
-          <Trash2 className="size-3.5" />
-        </IconButton>
-      </div>
+      {/* Editor */}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-wrap items-center gap-2 border-t border-hairline px-3 py-3 pl-[60px]">
+              {step.kind === "click" && (
+                <>
+                  <Mini label="x" value={step.x} onChange={(x) => update({ x })} />
+                  <Mini label="y" value={step.y} onChange={(y) => update({ y })} />
+                  <IconButton label="Pick on screen" onClick={() => pick({ kind: "step", id: step.id })}>
+                    <Crosshair className="size-4" />
+                  </IconButton>
+                  <MiniSeg value={step.button} options={[["left", "L"], ["right", "R"], ["middle", "M"]]} onChange={(button) => update({ button: button as Button })} label="Button" />
+                  <MiniSeg
+                    value={step.holdMs > 0 ? "hold" : step.count >= 2 ? "double" : "single"}
+                    options={[["single", "1×"], ["double", "2×"], ["hold", "Hold"]]}
+                    onChange={(t) => update(t === "hold" ? { holdMs: step.holdMs || 400, count: 1 } : { holdMs: 0, count: t === "double" ? 2 : 1 })}
+                    label="Click type"
+                  />
+                  {step.holdMs > 0 && <Mini label="hold" value={step.holdMs} suffix="ms" onChange={(holdMs) => update({ holdMs: Math.max(1, holdMs) })} />}
+                </>
+              )}
+              {step.kind === "wait" && (
+                <>
+                  <span className="text-[12px] text-muted">Wait for</span>
+                  <Mini label="" value={step.ms} suffix="ms" wide onChange={(ms) => update({ ms })} />
+                </>
+              )}
+              {step.kind === "key" && (
+                <input
+                  value={step.combo}
+                  onChange={(e) => update({ combo: e.target.value })}
+                  placeholder="Ctrl+C"
+                  aria-label="Key combination"
+                  className="num h-8 w-44 rounded-[8px] border border-hairline bg-bg/60 px-2 text-[12px] text-text outline-none focus:border-violet-500/60"
+                />
+              )}
+              {step.kind === "text" && (
+                <input
+                  value={step.text}
+                  onChange={(e) => update({ text: e.target.value })}
+                  placeholder="Text to type"
+                  aria-label="Text to type"
+                  className="h-8 min-w-[200px] flex-1 rounded-[8px] border border-hairline bg-bg/60 px-2 text-[12px] text-text outline-none focus:border-violet-500/60"
+                />
+              )}
+              {step.kind !== "wait" && (
+                <label className="flex items-center gap-1.5 text-[12px] text-muted">
+                  then wait
+                  <Mini label="" value={step.delayMs} suffix="ms" onChange={(delayMs) => update({ delayMs })} />
+                </label>
+              )}
+              <div className="ml-auto flex">
+                <IconButton label="Duplicate step" onClick={() => setSteps((s) => { const i = s.findIndex((x) => x.id === step.id); const c = [...s]; c.splice(i + 1, 0, { ...step, id: uid() }); return c; })}>
+                  <Copy className="size-3.5" />
+                </IconButton>
+                <IconButton label="Delete step" danger onClick={() => setSteps((s) => s.filter((x) => x.id !== step.id))}>
+                  <Trash2 className="size-3.5" />
+                </IconButton>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.li>
   );
 }
@@ -292,7 +343,7 @@ function AnchorPanel() {
       right={<Switch label="Follow a window" checked={seq.useAnchor} onChange={(useAnchor) => { setSeq({ useAnchor }); if (useAnchor && !seq.anchor) setOpen(true); }} />}
     >
       <p className="text-[12px] text-muted">
-        Points move with the window, so the sequence still lands if the window is moved. If the title changes (a browser tab, say), Cadence looks for the same program. Size and zoom must stay the same.
+        Points move with the window. If its title changes, Cadence finds the same program instead. Keep its size and zoom the same.
       </p>
       <div className="mt-3 flex items-center gap-2">
         <div className={clsx("flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border px-3", seq.useAnchor && seq.anchor ? "border-violet-500/40 bg-violet-500/10" : "border-hairline bg-surface-2/60")}>

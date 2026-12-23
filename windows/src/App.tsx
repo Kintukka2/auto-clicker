@@ -1,6 +1,6 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import clsx from "clsx";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Maximize2, Play, Square } from "lucide-react";
 import { useEffect } from "react";
 import { toast, Toaster } from "sonner";
@@ -228,37 +228,45 @@ function RunColumn() {
   const lastRun = useStore((s) => s.lastRun);
   const steps = useStore((s) => s.sequence.steps.length);
   const interval = useStore((s) => s.clicker.intervalMs);
-  const setPage = useStore((s) => s.setPage);
+  const live = isLive(engine);
 
   return (
-    <aside className="flex w-[360px] shrink-0 flex-col items-center gap-3 border-l border-hairline p-4">
+    <aside className="flex w-[340px] shrink-0 flex-col items-center gap-4 border-l border-hairline p-4">
       <div className="flex w-full items-center justify-between">
         <span className="label">Runs</span>
-        <button onClick={() => setPage(mode)} className="cursor-pointer text-[12px] text-muted transition-colors hover:text-text">
+        <span className="text-[12px] text-muted">
           {mode === "clicker" ? (
             <>Clicker · <span className="num text-violet-300">{interval} ms</span></>
           ) : (
             <>Sequence · <span className="num text-violet-300">{steps} steps</span></>
           )}
-        </button>
+        </span>
       </div>
-      <div className="flex flex-1 items-center justify-center">
-        <Core onToggle={toggle} size={200} />
+      <div className="flex flex-1 flex-col items-center justify-center gap-3">
+        <Core onToggle={toggle} size={176} />
+        {/* Live numbers only while running; otherwise a one-line summary of the last run. */}
+        {!live && engine !== "recording" && lastRun && lastRun.clicks > 0 && (
+          <div className="flex h-8 items-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-3.5 text-[12px] text-muted">
+            Last run
+            <span className="num text-text">
+              {fmtCount(lastRun.clicks)} clicks · {fmtElapsed(lastRun.elapsedMs)}
+            </span>
+          </div>
+        )}
       </div>
-      <Readout />
+      <AnimatePresence initial={false}>
+        {live && (
+          <motion.div className="w-full" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.18 }}>
+            <Readout />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <p className="text-center text-[12px] leading-relaxed text-faint">
-        {engine === "recording" ? (
-          <>Recording clicks and keys. Press the record key again to stop.</>
-        ) : failsafe ? (
-          <>Stop any time: press the hotkey or move the mouse to the top-left corner.</>
-        ) : (
-          <>Stop any time with the hotkey.</>
-        )}
-        {lastRun && engine === "idle" && (
-          <span className="mt-1 block text-muted">
-            Last run: <span className="num">{fmtCount(lastRun.clicks)}</span> clicks in <span className="num">{fmtElapsed(lastRun.elapsedMs)}</span>
-          </span>
-        )}
+        {engine === "recording"
+          ? "Recording clicks and keys. Press the record key again to stop."
+          : failsafe
+            ? "Stop any time: press the hotkey or move the mouse to the top-left corner."
+            : "Stop any time with the hotkey."}
       </p>
     </aside>
   );

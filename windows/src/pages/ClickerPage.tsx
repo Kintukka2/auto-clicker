@@ -3,9 +3,10 @@ import { useState } from "react";
 import { pick } from "../lib/actions";
 import { cpsOf, fmtCps } from "../lib/format";
 import { useStore } from "../lib/store";
-import type { Button, ClickType, StopRule } from "../lib/types";
+import type { Button, ClickType } from "../lib/types";
 import { ClickerHeader } from "../components/SequenceHeader";
-import { Chip, Field, NumberField, Panel, Segmented, Slider } from "../components/ui";
+import { RunSettings } from "../components/RunSettings";
+import { Chip, Field, NumberField, Panel, Segmented } from "../components/ui";
 
 const INTERVAL_PRESETS = [1000, 250, 100, 50, 20, 10];
 
@@ -71,7 +72,7 @@ export function ClickerPage() {
         )}
       </Panel>
 
-      <Panel title="Click">
+      <Panel title="Target">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Button">
             <Segmented<Button>
@@ -103,9 +104,8 @@ export function ClickerPage() {
             <NumberField label="Hold for" value={c.holdMs} min={1} max={600_000} suffix="ms" onChange={(holdMs) => set({ holdMs })} />
           </div>
         )}
-      </Panel>
-
-      <Panel title="Where">
+        <div className="mt-4 border-t border-hairline pt-4">
+          <span className="label mb-1.5 block">Where</span>
         <Segmented
           label="Click location"
           value={c.target.kind}
@@ -131,91 +131,10 @@ export function ClickerPage() {
         ) : (
           <p className="mt-3 text-[12px] text-muted">Clicks land under the mouse. Move it while running to click somewhere else.</p>
         )}
+        </div>
       </Panel>
 
-      <StopPanel stop={c.stop} onChange={(stop) => set({ stop })} countLabel="clicks" />
-      <FeelPanel />
+      <RunSettings stop={c.stop} onStop={(stop) => set({ stop })} countLabel="clicks" />
     </div>
-  );
-}
-
-export function StopPanel({ stop, onChange, countLabel }: { stop: StopRule; onChange: (s: StopRule) => void; countLabel: string }) {
-  return (
-    <Panel title="Stop after">
-      <div className="flex items-center gap-3">
-        <div className="w-[260px]">
-          <Segmented
-            label="Stop condition"
-            value={stop.kind}
-            onChange={(k) =>
-              onChange(k === "never" ? { kind: "never" } : k === "count" ? { kind: "count", n: 100 } : { kind: "time", ms: 60_000 })
-            }
-            options={[
-              { value: "never", label: "Never" },
-              { value: "count", label: countLabel[0].toUpperCase() + countLabel.slice(1) },
-              { value: "time", label: "Time" },
-            ]}
-          />
-        </div>
-        {stop.kind === "count" && (
-          <div className="w-36">
-            <NumberField value={stop.n} min={1} max={1e9} suffix={countLabel} onChange={(n) => onChange({ kind: "count", n })} />
-          </div>
-        )}
-        {stop.kind === "time" && (
-          <div className="w-36">
-            <NumberField value={+(stop.ms / 1000).toFixed(1)} min={0.1} max={86_400} step={0.1} suffix="s" onChange={(v) => onChange({ kind: "time", ms: Math.round(v * 1000) })} />
-          </div>
-        )}
-        {stop.kind === "never" && <span className="text-[12px] text-muted">Runs until you stop it.</span>}
-      </div>
-    </Panel>
-  );
-}
-
-export function FeelPanel() {
-  const timing = useStore((s) => s.timing);
-  const drift = useStore((s) => s.drift);
-  const countdownMs = useStore((s) => s.countdownMs);
-  const setAll = useStore((s) => s.set);
-  const pct = Math.round(timing * 100);
-  return (
-    <Panel title="Feel" hint="Make runs less mechanical">
-      <div className="grid grid-cols-2 gap-6">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="label">Timing variation</span>
-            <span className="num text-[13px] text-violet-300">{pct === 0 ? "Exact" : `±${pct}%`}</span>
-          </div>
-          <Slider label="Timing variation" value={timing} min={0} max={0.5} step={0.01} onChange={(v) => setAll({ timing: v })} />
-          <p className="text-[12px] text-muted">
-            {pct === 0 ? "Every delay is exactly as set." : `Each delay lands within ${pct}% either side of its value.`}
-          </p>
-        </div>
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="label">Position drift</span>
-            <span className="num text-[13px] text-violet-300">{drift === 0 ? "Exact" : `${drift} px`}</span>
-          </div>
-          <Slider label="Position drift" value={drift} min={0} max={20} step={1} onChange={(v) => setAll({ drift: v })} />
-          <p className="text-[12px] text-muted">
-            {drift === 0 ? "Every click hits the exact pixel." : `Clicks land up to ${drift} px from the point.`}
-          </p>
-        </div>
-      </div>
-      <div className="mt-4 flex items-center justify-between gap-4 border-t border-hairline pt-3">
-        <div>
-          <span className="label">Start delay</span>
-          <p className="text-[12px] text-muted">Time to switch to the target window.</p>
-        </div>
-        <div className="flex gap-1.5">
-          {[0, 3, 5, 10].map((s) => (
-            <Chip key={s} active={countdownMs === s * 1000} onClick={() => setAll({ countdownMs: s * 1000 })}>
-              {s === 0 ? "None" : `${s} s`}
-            </Chip>
-          ))}
-        </div>
-      </div>
-    </Panel>
   );
 }
